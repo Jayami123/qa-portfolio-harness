@@ -7,7 +7,7 @@
 
 Shared TypeScript package for the owner’s QA portfolio. This is the **only** place that knows how to start each product, wait until it is healthy, seed a test user, mint an auth token, and open a **read-only** Postgres connection.
 
-Consumers: **P1** (web e2e), **P2** (backend/webhooks), **P5** (appsec), **P6** (load). Mobile (P3) and AI (P4) are out of scope.
+Consumers: **P1** (web e2e), **P2** (backend/webhooks), **P4** (AI agents over MCP), **P5** (appsec), **P6** (load). Mobile (P3) is out of scope; this repository has no mobile adapters or workflows.
 
 Profile hub (later): [github.com/Jayami123](https://github.com/Jayami123)
 
