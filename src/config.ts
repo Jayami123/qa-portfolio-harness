@@ -150,6 +150,12 @@ const envSchema = z.object({
   NEXTCLOUD_DB_URL: z.string().trim().min(1).default("postgres://nextcloud@127.0.0.1:5460/nextcloud"),
   OUTLINE_BASE_URL: z.string().trim().pipe(z.url()).default("http://127.0.0.1:3011"),
   OUTLINE_DB_URL: z.string().trim().min(1).default("postgres://outline@127.0.0.1:5461/outline"),
+  SYNAPSE_BASE_URL: z.string().trim().pipe(z.url()).default("http://127.0.0.1:8008"),
+  /** What Synapse believes its public address is, and what an Android emulator uses (10.0.2.2 is the host). */
+  SYNAPSE_PUBLIC_BASEURL: z.string().trim().pipe(z.url()).default("http://10.0.2.2:8008"),
+  OPENTODO_BASE_URL: z.string().trim().pipe(z.url()).default("http://127.0.0.1:8082"),
+  /** Passed to the OpenTodo container as its own OPENTODO_BASE_URL (cookies, origin check). */
+  OPENTODO_PUBLIC_URL: z.string().trim().pipe(z.url()).default("http://10.0.2.2:8082"),
   PENPOT_BASE_URL: z.string().trim().pipe(z.url()).default("http://127.0.0.1:9001"),
   PENPOT_MCP_URL: z.string().trim().pipe(z.url()).default("http://127.0.0.1:4401/mcp"),
   PENPOT_DB_URL: z.string().trim().min(1).default("postgres://penpot@127.0.0.1:5462/penpot"),
@@ -253,6 +259,19 @@ export interface OutlineConfig extends ProductConfig {
   mcpUrl: string;
   /** H2: a second user with its own API key, in outline-b-run.json. Off unless P4_SECOND_IDENTITY=1. */
   secondIdentity: boolean;
+}
+
+/** P3 products (ADR 0009). Image-only; productRoot is .harness/<product>. dbUrl is a placeholder: no database is opened. */
+export interface SynapseConfig extends ProductConfig {
+  id: "synapse";
+  /** The address Synapse advertises (public_baseurl); an emulator reaches the host at 10.0.2.2. */
+  publicBaseUrl: string;
+}
+
+export interface OpenTodoConfig extends ProductConfig {
+  id: "opentodo";
+  /** The address the container is told it is served from (OPENTODO_BASE_URL inside the container). */
+  publicUrl: string;
 }
 
 export interface PenpotConfig extends ProductConfig {
@@ -442,6 +461,26 @@ function buildOutlineConfig(parsed: ParsedEnv): OutlineConfig {
   };
 }
 
+function buildSynapseConfig(parsed: ParsedEnv): SynapseConfig {
+  return {
+    id: "synapse",
+    productRoot: p4ProductRoot("synapse"), // P3 reuses the P4 state-folder convention
+    baseUrl: parsed.SYNAPSE_BASE_URL.replace(/\/$/, ""),
+    dbUrl: "none:synapse", // no database the harness opens (SQLite inside the container)
+    publicBaseUrl: parsed.SYNAPSE_PUBLIC_BASEURL.replace(/\/$/, ""),
+  };
+}
+
+function buildOpenTodoConfig(parsed: ParsedEnv): OpenTodoConfig {
+  return {
+    id: "opentodo",
+    productRoot: p4ProductRoot("opentodo"), // P3 reuses the P4 state-folder convention
+    baseUrl: parsed.OPENTODO_BASE_URL.replace(/\/$/, ""),
+    dbUrl: "none:opentodo", // no database the harness opens (embedded storage under /data)
+    publicUrl: parsed.OPENTODO_PUBLIC_URL.replace(/\/$/, ""),
+  };
+}
+
 function buildPenpotConfig(parsed: ParsedEnv): PenpotConfig {
   return {
     id: "penpot",
@@ -579,6 +618,8 @@ export function loadProductConfig(id: "medusa"): MedusaConfig;
 export function loadProductConfig(id: "twenty"): TwentyConfig;
 export function loadProductConfig(id: "nextcloud"): NextcloudConfig;
 export function loadProductConfig(id: "outline"): OutlineConfig;
+export function loadProductConfig(id: "synapse"): SynapseConfig;
+export function loadProductConfig(id: "opentodo"): OpenTodoConfig;
 export function loadProductConfig(id: "penpot"): PenpotConfig;
 export function loadProductConfig(id: "mattermost"): MattermostConfig;
 export function loadProductConfig(id: "litellm"): LiteLlmConfig;
@@ -607,6 +648,10 @@ export function loadProductConfig(id: ProductId): ProductConfig {
       return buildNextcloudConfig(parsed);
     case "outline":
       return buildOutlineConfig(parsed);
+    case "synapse":
+      return buildSynapseConfig(parsed);
+    case "opentodo":
+      return buildOpenTodoConfig(parsed);
     case "penpot":
       return buildPenpotConfig(parsed);
     case "mattermost":

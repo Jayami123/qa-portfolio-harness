@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Adds two image-only products for P3 (mobile): `synapse` (Matrix homeserver, for Element X) and `opentodo` (the OpenTodo server). Additive and backwards compatible: new product ids, new environment variables and new files only. No consumer repin is needed for P1, P2, P4, P5 or P6; P3 repins after the release tag.
+
+- New ids `synapse` and `opentodo` (`P3ProductId`, `P3_PRODUCT_IDS`); `npm run up -- <id>` and `npm run down -- <id>` work for both. Pins in `docs/pins/p3.md`: Synapse `v1.166.0` and OpenTodo `1.11.0`, both by digest.
+- New environment variables: `SYNAPSE_BASE_URL` (default `http://127.0.0.1:8008`), `SYNAPSE_PUBLIC_BASEURL` (`http://10.0.2.2:8008`), `OPENTODO_BASE_URL` (`http://127.0.0.1:8082`), `OPENTODO_PUBLIC_URL` (`http://10.0.2.2:8082`), and `SYNAPSE_DOWN_VOLUMES` / `OPENTODO_DOWN_VOLUMES` (exactly `1` removes volumes, `secrets.json` and `seed.json`).
+- New files: `docker/synapse.compose.yml`, `docker/opentodo.compose.yml`, `src/adapters/synapse*.ts`, `src/adapters/opentodo*.ts`, `scripts/p3-seed-check.mjs`, `docs/pins/p3.md`, `docs/adr/0009-p3-products.md`, `.github/workflows/p3-adapters.yml` (advisory).
+- Seeded users through the products' own APIs, written to `.harness/<id>/seed.json` (mode 0600; the contract P3 reads). Synapse: `qa-admin`, `qa-alice`, `qa-bob` on server name `p3.test`, with alice and bob at zero devices. OpenTodo: an owner and two members by invitation, each with an API token. A second `up` on the same volume is idempotent.
+- Synapse listens on IPv4 only (`bind_addresses: ["0.0.0.0"]` in the generated overrides): the generated listener binds `::`, which fails in a container without IPv6.
+- README: P3 is no longer out of scope (the repository still has no emulator, APK or mobile test code); a "P3 products" section is added.
+- Tests: env, seed and pin tests for both products, and `src/config-p3.test.ts`.
+
 ## [0.6.14] - 2026-11-28
 
 Nextcloud trusts `10.0.2.2`, so an Android emulator can reach the host-published app at `http://10.0.2.2:8080`. Additive and backwards compatible: `NEXTCLOUD_TRUSTED_DOMAINS` is `127.0.0.1 localhost app 10.0.2.2`, and the first three entries are unchanged, so `127.0.0.1`, `localhost` and in-network `app` access work as before. No new environment variable and no consumer repin.

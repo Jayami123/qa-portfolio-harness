@@ -1,0 +1,104 @@
+# P3 adapters (ADR 0009). Starts Synapse and OpenTodo through the harness scripts, waits for readiness, checks the seed
+# files (field names only), runs a second `up` on the same volumes (idempotency), then stops both and checks that no
+# qa-harness container is left.
+#
+# Advisory, not a required check. It pulls public images. Nothing from .harness/ (secrets.json, seed.json) is uploaded or
+# printed; the last step lists file names only.
+name: P3 adapters
+
+on:
+  pull_request:
+    paths:
+      - "docker/synapse*"
+      - "docker/opentodo*"
+      - "src/adapters/synapse*"
+      - "src/adapters/opentodo*"
+      - "src/config.ts"
+      - "src/types.ts"
+      - "scripts/lib.mjs"
+      - "scripts/p3-seed-check.mjs"
+      - "docs/pins/p3.md"
+      - ".github/workflows/p3-adapters.yml"
+  push:
+    branches: [main]
+    paths:
+      - "docker/synapse*"
+      - "docker/opentodo*"
+      - "src/adapters/synapse*"
+      - "src/adapters/opentodo*"
+      - "src/config.ts"
+      - "src/types.ts"
+      - "scripts/lib.mjs"
+      - "scripts/p3-seed-check.mjs"
+      - "docs/pins/p3.md"
+      - ".github/workflows/p3-adapters.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Step caps sum to 28 minutes; margin 12 minutes.
+  p3-stack:
+    name: synapse and opentodo, readiness and seed
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        timeout-minutes: 1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        timeout-minutes: 1
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install and build
+        timeout-minutes: 4
+        run: npm ci && npm run build
+
+      - name: Up synapse
+        timeout-minutes: 6
+        run: node scripts/up.mjs synapse
+
+      - name: Up opentodo
+        timeout-minutes: 4
+        run: node scripts/up.mjs opentodo
+
+      - name: Ready
+        timeout-minutes: 2
+        run: node scripts/ready.mjs synapse opentodo
+
+      - name: Seed files
+        timeout-minutes: 1
+        run: node scripts/p3-seed-check.mjs
+
+      - name: Second up on the same volumes (idempotency)
+        timeout-minutes: 4
+        run: node scripts/up.mjs synapse && node scripts/up.mjs opentodo && node scripts/p3-seed-check.mjs
+
+      - name: Down
+        if: always()
+        timeout-minutes: 3
+        run: node scripts/down.mjs opentodo && node scripts/down.mjs synapse
+
+      - name: No harness containers left
+        if: always()
+        timeout-minutes: 1
+        run: |
+          docker ps -a --filter name=qa-harness --format '{{.Names}}' | tee left.txt
+          test ! -s left.txt
+
+      - name: Harness state files (names only)
+        if: always()
+        timeout-minutes: 1
+        run: ls -A .harness/synapse .harness/opentodo 2>&1 || true

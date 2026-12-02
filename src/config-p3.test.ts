@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { loadProductConfig, resetConfigCache } from "./config.js";
+import { HARNESS_ROOT } from "./paths.js";
+import { isForkProductId, P3_PRODUCT_IDS } from "./types.js";
+
+const KEYS = ["SYNAPSE_BASE_URL", "SYNAPSE_PUBLIC_BASEURL", "OPENTODO_BASE_URL", "OPENTODO_PUBLIC_URL"];
+
+describe("P3 config (ADR 0009)", () => {
+  const saved = new Map<string, string | undefined>();
+
+  beforeEach(() => {
+    for (const key of KEYS) {
+      saved.set(key, process.env[key]);
+      delete process.env[key];
+    }
+    resetConfigCache();
+  });
+
+  afterEach(() => {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    saved.clear();
+    resetConfigCache();
+  });
+
+  it("the four env vars have the documented defaults", () => {
+    const synapse = loadProductConfig("synapse");
+    assert.equal(synapse.baseUrl, "http://127.0.0.1:8008");
+    assert.equal(synapse.publicBaseUrl, "http://10.0.2.2:8008");
+    const opentodo = loadProductConfig("opentodo");
+    assert.equal(opentodo.baseUrl, "http://127.0.0.1:8082");
+    assert.equal(opentodo.publicUrl, "http://10.0.2.2:8082");
+  });
+
+  it("product roots are under .harness and dbUrl is a placeholder with no password", () => {
+    assert.equal(loadProductConfig("synapse").productRoot, path.join(HARNESS_ROOT, ".harness", "synapse"));
+    assert.equal(loadProductConfig("opentodo").productRoot, path.join(HARNESS_ROOT, ".harness", "opentodo"));
+    assert.equal(loadProductConfig("synapse").dbUrl, "none:synapse");
+    assert.equal(loadProductConfig("opentodo").dbUrl, "none:opentodo");
+  });
+
+  it("a trailing slash is removed and an invalid URL is rejected", () => {
+    process.env.SYNAPSE_PUBLIC_BASEURL = "http://10.0.2.2:9008/";
+    assert.equal(loadProductConfig("synapse").publicBaseUrl, "http://10.0.2.2:9008");
+    process.env.OPENTODO_PUBLIC_URL = "not a url";
+    resetConfigCache();
+    assert.throws(() => loadProductConfig("opentodo"));
+  });
+
+  it("P3 ids are image-only products, not forks", () => {
+    assert.deepEqual([...P3_PRODUCT_IDS], ["synapse", "opentodo"]);
+    assert.equal(isForkProductId("synapse"), false);
+    assert.equal(isForkProductId("opentodo"), false);
+    assert.equal(isForkProductId("cal"), true);
+  });
+});

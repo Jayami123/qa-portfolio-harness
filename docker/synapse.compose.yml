@@ -1,0 +1,33 @@
+# Harness-owned Synapse (Matrix homeserver) for P3 (ADR 0009). The adapter generates the config once into a bind mount,
+# then writes qa-overrides.yaml on every up (shared secret, public address, rate limits). No secret is written in this file.
+#
+#   node scripts/up.mjs synapse
+name: qa-harness-synapse
+
+services:
+  synapse:
+    image: ghcr.io/element-hq/synapse:v1.166.0@sha256:2cdc84f1de4687af89e4b7b1fe7b5f93e0ee7913243b63f79b05319cb6a8f525
+    # The second file overrides registration_shared_secret, public_baseurl, the listener bind address and the rate limits.
+    command: ["run", "--config-path=/data/homeserver.yaml", "--config-path=/data/qa-overrides.yaml"]
+    environment:
+      UID: ${SYNAPSE_UID:?set by the adapter}
+      GID: ${SYNAPSE_GID:?set by the adapter}
+      TZ: UTC
+    ports:
+      # Loopback only. 10.0.2.2 is the Android emulator's alias for the host, so an emulator reaches this at http://10.0.2.2:8008.
+      - "127.0.0.1:8008:8008"
+    volumes:
+      - "${SYNAPSE_DATA_DIR:?set by the adapter}:/data"
+
+  # Runs once, by hand through the adapter (profile "generate"): writes homeserver.yaml and the signing key into /data.
+  synapse-generate:
+    image: ghcr.io/element-hq/synapse:v1.166.0@sha256:2cdc84f1de4687af89e4b7b1fe7b5f93e0ee7913243b63f79b05319cb6a8f525
+    profiles: ["generate"]
+    command: ["generate"]
+    environment:
+      SYNAPSE_SERVER_NAME: p3.test
+      SYNAPSE_REPORT_STATS: "no"
+      UID: ${SYNAPSE_UID:?set by the adapter}
+      GID: ${SYNAPSE_GID:?set by the adapter}
+    volumes:
+      - "${SYNAPSE_DATA_DIR:?set by the adapter}:/data"
