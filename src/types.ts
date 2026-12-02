@@ -11,7 +11,12 @@ export type P4ProductId =
   | "librechat"
   | "openclaw";
 
-export type ProductId = ForkProductId | P4ProductId;
+/** P3 (mobile) products: image-only servers the Android emulator talks to. Same state-folder convention as P4 (ADR 0009). */
+export type P3ProductId = "synapse" | "opentodo";
+
+export type ProductId = ForkProductId | P4ProductId | P3ProductId;
+
+export const P3_PRODUCT_IDS: readonly P3ProductId[] = ["synapse", "opentodo"];
 
 export const P4_PRODUCT_IDS: readonly P4ProductId[] = [
   "nextcloud",
@@ -24,7 +29,7 @@ export const P4_PRODUCT_IDS: readonly P4ProductId[] = [
 ];
 
 export function isForkProductId(id: ProductId): id is ForkProductId {
-  return !(P4_PRODUCT_IDS as readonly string[]).includes(id);
+  return !(P4_PRODUCT_IDS as readonly string[]).includes(id) && !(P3_PRODUCT_IDS as readonly string[]).includes(id);
 }
 
 export interface AuthSession {
