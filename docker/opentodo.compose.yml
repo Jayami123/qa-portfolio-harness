@@ -1,0 +1,23 @@
+# Harness-owned OpenTodo server for P3 (ADR 0009). The setup token is generated per run by the adapter and passed in
+# through the environment. No secret is written in this file. Sign-up stays closed: the adapter invites the members.
+#
+#   node scripts/up.mjs opentodo
+name: qa-harness-opentodo
+
+services:
+  opentodo:
+    image: ghcr.io/opentodoapp/opentodo:1.11.0@sha256:d491e2b321242c776b69d32d635938dfeb87eb20bf779d9cf1f2246ebf41a404
+    restart: "no"
+    environment:
+      # The address users open. 10.0.2.2 is the Android emulator's alias for the host.
+      OPENTODO_BASE_URL: ${OPENTODO_PUBLIC_URL:?set by the adapter}
+      OPENTODO_SETUP_TOKEN: ${OPENTODO_SETUP_TOKEN:?set by the adapter}
+      OPENTODO_ALLOW_SIGNUP: "false"
+      OPENTODO_LOG_LEVEL: info
+    ports:
+      - "127.0.0.1:8082:8080"
+    volumes:
+      - opentodo_harness_data:/data
+
+volumes:
+  opentodo_harness_data: {}
