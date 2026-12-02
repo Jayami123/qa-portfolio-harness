@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.6.15] - 2026-12-02
+
 Adds two image-only products for P3 (mobile): `synapse` (Matrix homeserver, for Element X) and `opentodo` (the OpenTodo server). Additive and backwards compatible: new product ids, new environment variables and new files only. No consumer repin is needed for P1, P2, P4, P5 or P6; P3 repins after the release tag.
 
 - New ids `synapse` and `opentodo` (`P3ProductId`, `P3_PRODUCT_IDS`); `npm run up -- <id>` and `npm run down -- <id>` work for both. Pins in `docs/pins/p3.md`: Synapse `v1.166.0` and OpenTodo `1.11.0`, both by digest.
