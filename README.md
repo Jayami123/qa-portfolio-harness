@@ -7,7 +7,7 @@
 
 Shared TypeScript package for the owner’s QA portfolio. This is the **only** place that knows how to start each product, wait until it is healthy, seed a test user, mint an auth token, and open a **read-only** Postgres connection.
 
-Consumers: **P1** (web e2e), **P2** (backend/webhooks), **P4** (AI agents over MCP), **P5** (appsec), **P6** (load). Mobile (P3) is out of scope; this repository has no mobile adapters or workflows.
+Consumers: **P1** (web e2e), **P2** (backend/webhooks), **P4** (AI agents over MCP), **P5** (appsec), **P6** (load). Mobile (P3, Android emulator) consumes the image-only `synapse` and `opentodo` products; this repository still has no emulator, APK or mobile test code.
 
 Profile hub (later): [github.com/Jayami123](https://github.com/Jayami123)
 
@@ -555,6 +555,28 @@ DeepSeek as the `p4-nightly` provider (v0.6.11, plan: none; see `docs/pins/p4.md
 | D14 | `P4_NIGHTLY_PROVIDER=deepseek` (exact value; blank or `gemma` is the default) | `p4-nightly` uses `deepseek/deepseek-flash` with `DEEPSEEK_API_KEY` from the environment, and `num_retries: 3`. No `rpm` or `tpm`, because DeepSeek publishes no RPM or TPM figure. Only in `P4_LLM_MODE=nightly` is the key passed to the container; in stub mode it is blank. Anything else throws without echoing the value. |
 
 The aliases stay `p4-stub` and `p4-nightly`, with no fallback between providers.
+
+## P3 products (Synapse, OpenTodo)
+
+These two products are image-only servers for the P3 mobile suite: no fork is read. Each has a compose file under `docker/`, a pinned image digest in [`docs/pins/p3.md`](docs/pins/p3.md), and an adapter. Decisions are in [ADR 0009](docs/adr/0009-p3-products.md). Linux only (needs Docker).
+
+```bash
+npm run up -- synapse       # then: npm run down -- synapse
+npm run up -- opentodo      # then: npm run down -- opentodo
+node scripts/ready.mjs synapse opentodo
+node scripts/p3-seed-check.mjs   # checks both seed files; prints field names only
+```
+
+| Product | App (127.0.0.1) | Public address (emulator) | Seed file (mode 0600) |
+|---|---|---|---|
+| Synapse `v1.166.0` | `http://127.0.0.1:8008` | `http://10.0.2.2:8008` | `.harness/synapse/seed.json` |
+| OpenTodo `1.11.0` | `http://127.0.0.1:8082` | `http://10.0.2.2:8082` | `.harness/opentodo/seed.json` |
+
+- **Seeded users.** Synapse: `@qa-admin:p3.test` (server admin), `@qa-alice:p3.test`, `@qa-bob:p3.test`; alice and bob own zero devices after `up`. OpenTodo: owner `qa-owner@p3.test`, members `qa-member-a@p3.test` and `qa-member-b@p3.test`, each with an API token. Passwords are generated per run and are never printed; `seed.json` holds them.
+- **Environment variables** (see `.env.example`): `SYNAPSE_BASE_URL`, `SYNAPSE_PUBLIC_BASEURL`, `OPENTODO_BASE_URL`, `OPENTODO_PUBLIC_URL`. The Matrix server name is fixed at `p3.test`.
+- **Why `10.0.2.2`.** It is the Android emulator's alias for the host. Host-side calls use `127.0.0.1`; the apps are pointed at `10.0.2.2`, and each server is told that address as its public one (Synapse `public_baseurl`, OpenTodo `OPENTODO_BASE_URL`). `10.0.2.2` is not reachable from the runner itself.
+- **State and teardown.** State lives under `.harness/<product>/`. A plain `down` keeps the volume, `secrets.json` and `seed.json` (a second `up` is idempotent). `SYNAPSE_DOWN_VOLUMES=1` or `OPENTODO_DOWN_VOLUMES=1` (exactly `1`) removes the volume, `secrets.json` and `seed.json`.
+- **CI.** The advisory workflow `.github/workflows/p3-adapters.yml` starts both products, checks the seed files, runs a second `up`, and confirms no `qa-harness-*` container is left.
 
 ## License
 
