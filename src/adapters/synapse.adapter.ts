@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import https from "node:https";
 import path from "node:path";
 import type { SynapseConfig } from "../config.js";
 import { composeDown, composeUp, type ComposeOptions } from "../internal/compose.js";
@@ -20,6 +21,7 @@ import {
   type SynapseSecrets,
   synapseComposeEnv,
   synapseComposeFiles,
+  synapseComposeProfiles,
   synapseSecretsFromText,
   synapseUserId,
 } from "./synapse-env.js";
@@ -40,6 +42,8 @@ import {
   type SynapseSeedFile,
   whoamiRequest,
 } from "./synapse-seed.js";
+import { ensureTls } from "./synapse-tls.js";
+import { renderTlsFrontConfig, renderWellKnownBody } from "./synapse-wellknown.js";
 
 const REQUEST_MS = 15_000;
 const HEALTH_POLL_MS = 2000;
@@ -60,6 +64,27 @@ async function send(spec: HttpRequestSpec): Promise<HttpResult> {
     body = undefined;
   }
   return { status: response.status, body };
+}
+
+interface HttpsResult {
+  status: number;
+  text: string;
+}
+
+/** One GET over https, trusting only `ca` (never a skipped check). Rejects on a TLS or network error. */
+function httpsGet(url: string, ca: string): Promise<HttpsResult> {
+  return new Promise((resolve, reject) => {
+    const request = https.get(url, { ca, timeout: REQUEST_MS }, (response) => {
+      let text = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk: string) => {
+        text += chunk;
+      });
+      response.on("end", () => resolve({ status: response.statusCode ?? 0, text }));
+    });
+    request.on("timeout", () => request.destroy(new Error("request timed out")));
+    request.on("error", reject);
+  });
 }
 
 /**
@@ -98,15 +123,23 @@ export class SynapseAdapter extends BaseAdapter<SynapseConfig> {
     fs.chmodSync(file, 0o600);
   }
 
-  private composeOpts(): ComposeOptions {
+  private tlsDir(): string {
+    return path.join(this.cfg.productRoot, "tls");
+  }
+
+  /** `profiles` is the tls profile when the front is on; down always passes it so a front from an earlier up is removed too. */
+  private composeOpts(profiles: string[] = synapseComposeProfiles(this.cfg.tlsEnabled)): ComposeOptions {
     return {
       projectName: SYNAPSE_COMPOSE_PROJECT,
       files: synapseComposeFiles(),
       cwd: HARNESS_DOCKER_DIR,
+      profiles,
       env: synapseComposeEnv(process.env, {
         uid: process.getuid?.() ?? 1000,
         gid: process.getgid?.() ?? 1000,
         dataDir: this.dataDir(),
+        httpsPort: this.cfg.httpsPort,
+        tlsDir: this.tlsDir(),
       }),
     };
   }
@@ -130,16 +163,24 @@ export class SynapseAdapter extends BaseAdapter<SynapseConfig> {
       renderSynapseOverrides(this.secrets.sharedSecret, this.cfg.publicBaseUrl),
     );
 
+    if (this.cfg.tlsEnabled) {
+      // The CA is made once and reused; the leaf only when needed. The front's config is written on every up.
+      await ensureTls(this.tlsDir());
+      this.writePrivate(path.join(this.tlsDir(), "nginx.conf"), renderTlsFrontConfig({ httpsUrl: this.cfg.publicHttpsUrl }));
+    }
+
     await composeUp(opts, { wait: true });
     await this.waitHealthy();
     await this.seed();
-    console.log(`Synapse is up: ${this.cfg.baseUrl} (seed file: ${this.seedFile()}, values not printed).`);
+    const https = this.cfg.tlsEnabled ? ` and https://127.0.0.1:${this.cfg.httpsPort}` : "";
+    console.log(`Synapse is up: ${this.cfg.baseUrl}${https} (seed file: ${this.seedFile()}, values not printed).`);
   }
 
   async down(): Promise<void> {
-    await composeDown(this.composeOpts(), ["--remove-orphans"]);
+    await composeDown(this.composeOpts(["tls"]), ["--remove-orphans"]);
     if (process.env.SYNAPSE_DOWN_VOLUMES === "1") {
       fs.rmSync(this.dataDir(), { recursive: true, force: true });
+      fs.rmSync(this.tlsDir(), { recursive: true, force: true });
       fs.rmSync(this.secretsFile(), { force: true });
       fs.rmSync(this.seedFile(), { force: true });
     }
@@ -167,6 +208,33 @@ export class SynapseAdapter extends BaseAdapter<SynapseConfig> {
             (result.error ? `: ${result.error}` : ""),
         );
       }
+    }
+    if (this.cfg.tlsEnabled) {
+      await this.waitHttpsHealthy(deadline);
+    }
+  }
+
+  /** Waits for the front: the well-known has exactly the expected body, and the login flows list m.login.password. Uses the CA only. */
+  private async waitHttpsHealthy(deadline: number): Promise<void> {
+    const ca = fs.readFileSync(path.join(this.tlsDir(), "ca.crt"), "utf8");
+    const origin = `https://127.0.0.1:${this.cfg.httpsPort}`;
+    const expectedBody = renderWellKnownBody(this.cfg.publicHttpsUrl);
+    let last = "no answer";
+    for (;;) {
+      try {
+        const wellKnown = await httpsGet(`${origin}/.well-known/matrix/client`, ca);
+        const login = await httpsGet(`${origin}/_matrix/client/v3/login`, ca);
+        if (wellKnown.status === 200 && wellKnown.text === expectedBody && login.status === 200 && login.text.includes("m.login.password")) {
+          return;
+        }
+        last = `well-known HTTP ${wellKnown.status}${wellKnown.text === expectedBody ? "" : " (body differs)"}, login HTTP ${login.status}`;
+      } catch (error) {
+        last = error instanceof Error ? error.message : String(error);
+      }
+      if (Date.now() >= deadline) {
+        throw new Error(`Timed out waiting for ${origin} (the https front): ${last}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, HEALTH_POLL_MS));
     }
   }
 
@@ -272,6 +340,17 @@ export class SynapseAdapter extends BaseAdapter<SynapseConfig> {
         alice: { userId: synapseUserId("alice"), localpart: SYNAPSE_USERS.alice.localpart, password: secrets.users.alice.password },
         bob: { userId: synapseUserId("bob"), localpart: SYNAPSE_USERS.bob.localpart, password: secrets.users.bob.password },
       },
+      ...(this.cfg.tlsEnabled
+        ? {
+            tls: {
+              caCertPath: path.resolve(this.tlsDir(), "ca.crt"),
+              publicHttpsUrl: this.cfg.publicHttpsUrl,
+              httpsPort: this.cfg.httpsPort,
+              wellKnownHttp: `${this.cfg.publicBaseUrl}/.well-known/matrix/client`,
+              wellKnownHttps: `${this.cfg.publicHttpsUrl}/.well-known/matrix/client`,
+            },
+          }
+        : {}),
     };
     this.writePrivate(this.seedFile(), serializeSeed(seed));
 
