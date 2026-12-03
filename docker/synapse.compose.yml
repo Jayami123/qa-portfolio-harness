@@ -19,6 +19,32 @@ services:
     volumes:
       - "${SYNAPSE_DATA_DIR:?set by the adapter}:/data"
 
+  # HTTPS front (profile "tls", on unless SYNAPSE_TLS=0). nginx terminates TLS with the harness-made local CA and leaf, answers
+  # /.well-known/matrix/client with the https address, and proxies everything else to synapse:8008. The synapse service above
+  # is unchanged: http://127.0.0.1:8008 keeps working with or without this one.
+  synapse-tls:
+    image: nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+    profiles: ["tls"]
+    depends_on:
+      synapse:
+        condition: service_healthy
+    ports:
+      # Loopback only. 10.0.2.2 is the Android emulator's alias for the host, so an emulator reaches this at https://10.0.2.2:8448.
+      - "127.0.0.1:${SYNAPSE_HTTPS_PORT:-8448}:8443"
+    volumes:
+      # Single files, not the directory: ca.key never enters a container.
+      - "${SYNAPSE_TLS_DIR:?set by the adapter}/nginx.conf:/etc/nginx/conf.d/default.conf:ro"
+      - "${SYNAPSE_TLS_DIR:?set by the adapter}/leaf.crt:/tls/leaf.crt:ro"
+      - "${SYNAPSE_TLS_DIR:?set by the adapter}/leaf.key:/tls/leaf.key:ro"
+      - "${SYNAPSE_TLS_DIR:?set by the adapter}/ca.crt:/tls/ca.crt:ro"
+    healthcheck:
+      # Verifies the leaf against the CA, so a broken chain makes the container unhealthy.
+      test: ["CMD", "curl", "-fsS", "--cacert", "/tls/ca.crt", "https://localhost:8443/.well-known/matrix/client"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: "no"
+
   # Runs once, by hand through the adapter (profile "generate"): writes homeserver.yaml and the signing key into /data.
   synapse-generate:
     image: ghcr.io/element-hq/synapse:v1.166.0@sha256:2cdc84f1de4687af89e4b7b1fe7b5f93e0ee7913243b63f79b05319cb6a8f525
