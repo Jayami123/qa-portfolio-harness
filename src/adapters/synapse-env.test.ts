@@ -10,6 +10,8 @@ import {
   SYNAPSE_IMAGE,
   SYNAPSE_SERVER_NAME,
   synapseComposeEnv,
+  synapseComposeProfiles,
+  SYNAPSE_TLS_FRONT_IMAGE,
   synapseSecretsFromText,
   synapseUserId,
 } from "./synapse-env.js";
@@ -21,13 +23,44 @@ function fixedRandom(byte: number): (n: number) => Buffer {
 }
 
 describe("synapse-env", () => {
-  it("the image is pinned by digest and is the same string on both compose services", () => {
+  it("the synapse image is pinned by digest and is the same string on both synapse services; the front is pinned too", () => {
     assert.match(SYNAPSE_IMAGE, /@sha256:[0-9a-f]{64}$/);
+    assert.match(SYNAPSE_TLS_FRONT_IMAGE, /@sha256:[0-9a-f]{64}$/);
     const images = compose.split(/\r?\n/).flatMap((line) => /^\s*image:\s*(\S+)/.exec(line)?.[1] ?? []);
-    assert.equal(images.length, 2);
-    for (const image of images) {
-      assert.equal(image, SYNAPSE_IMAGE);
+    assert.equal(images.length, 3);
+    assert.deepEqual(
+      images.filter((image) => image === SYNAPSE_IMAGE),
+      [SYNAPSE_IMAGE, SYNAPSE_IMAGE],
+    );
+    assert.deepEqual(
+      images.filter((image) => image !== SYNAPSE_IMAGE),
+      [SYNAPSE_TLS_FRONT_IMAGE],
+    );
+  });
+
+  it("the synapse service keeps exactly its old port mapping, and every published port is on loopback", () => {
+    const service = /^ {2}synapse:\n([\s\S]*?)(?=^ {2}\S)/m.exec(compose)?.[1] ?? "";
+    assert.ok(service.includes('- "127.0.0.1:8008:8008"'));
+    const published = [...compose.matchAll(/^\s+- "([^"/]+:\d+)"$/gm)].map((match) => match[1] ?? "");
+    assert.equal(published.length, 2);
+    for (const mapping of published) {
+      assert.match(mapping, /^127\.0\.0\.1:/, `${mapping} is not bound to loopback`);
     }
+    assert.ok(published.includes("127.0.0.1:${SYNAPSE_HTTPS_PORT:-8448}:8443"));
+  });
+
+  it("the tls front is behind the tls profile and mounts single files, never ca.key or the whole directory", () => {
+    const frontWithComments = /^ {2}synapse-tls:\n([\s\S]*?)(?=^ {2}\S)/m.exec(compose)?.[1] ?? "";
+    const front = frontWithComments.split(/\r?\n/).filter((line) => !/^\s*#/.test(line)).join("\n");
+    assert.match(front, /profiles: \["tls"\]/);
+    assert.doesNotMatch(front, /ca\.key/);
+    assert.doesNotMatch(front, /SYNAPSE_TLS_DIR[^/]*"?:\/tls/);
+    assert.match(front, /service_healthy/);
+  });
+
+  it("synapseComposeProfiles enables tls only when tls is on", () => {
+    assert.deepEqual(synapseComposeProfiles(true), ["tls"]);
+    assert.deepEqual(synapseComposeProfiles(false), []);
   });
 
   it("the compose file publishes on loopback only and holds no password or secret value", () => {
@@ -95,7 +128,9 @@ describe("synapse-env", () => {
   });
 
   it("synapseComposeEnv adds the three variables the compose file substitutes", () => {
-    const env = synapseComposeEnv({ KEEP: "1" }, { uid: 1001, gid: 1002, dataDir: "/x/data" });
+    const env = synapseComposeEnv({ KEEP: "1" }, { uid: 1001, gid: 1002, dataDir: "/x/data", httpsPort: 8448, tlsDir: "/x/tls" });
+    assert.equal(env.SYNAPSE_HTTPS_PORT, "8448");
+    assert.equal(env.SYNAPSE_TLS_DIR, "/x/tls");
     assert.equal(env.KEEP, "1");
     assert.equal(env.SYNAPSE_UID, "1001");
     assert.equal(env.SYNAPSE_GID, "1002");

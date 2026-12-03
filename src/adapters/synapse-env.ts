@@ -134,16 +134,28 @@ export function synapseComposeFiles(): string[] {
   return [harnessComposeFile("synapse.compose.yml")];
 }
 
+/** Compose profiles to enable: `tls` starts the HTTPS front. SYNAPSE_TLS=0 leaves the file's original shape (no profile). */
+export function synapseComposeProfiles(tlsEnabled: boolean): string[] {
+  return tlsEnabled ? ["tls"] : [];
+}
+
+/** The nginx image of the HTTPS front. Pinned in docker/synapse.compose.yml and docs/pins/p3.md. */
+export const SYNAPSE_TLS_FRONT_IMAGE =
+  "nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236";
+export const SYNAPSE_TLS_CONTAINER = "qa-harness-synapse-synapse-tls-1";
+
 /** Environment for `docker compose`: the caller's env plus what the compose file substitutes. */
 export function synapseComposeEnv(
   base: NodeJS.ProcessEnv,
-  opts: { uid: number; gid: number; dataDir: string },
+  opts: { uid: number; gid: number; dataDir: string; httpsPort: number; tlsDir: string },
 ): NodeJS.ProcessEnv {
   return {
     ...base,
     SYNAPSE_UID: String(opts.uid),
     SYNAPSE_GID: String(opts.gid),
     SYNAPSE_DATA_DIR: opts.dataDir,
+    SYNAPSE_HTTPS_PORT: String(opts.httpsPort),
+    SYNAPSE_TLS_DIR: opts.tlsDir,
   };
 }
 

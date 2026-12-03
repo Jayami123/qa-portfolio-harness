@@ -6,12 +6,17 @@ export interface ComposeOptions {
   files: string[];
   cwd: string;
   env?: NodeJS.ProcessEnv;
+  /** Compose profiles to enable (`--profile <name>`), placed before the subcommand. Omitted: none, as before. */
+  profiles?: string[];
 }
 
 function composeArgs(options: ComposeOptions, extra: string[]): string[] {
   const args = ["compose", "-p", options.projectName];
   for (const file of options.files) {
     args.push("-f", file);
+  }
+  for (const profile of options.profiles ?? []) {
+    args.push("--profile", profile);
   }
   args.push(...extra);
   return args;
