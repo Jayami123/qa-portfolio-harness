@@ -153,6 +153,12 @@ const envSchema = z.object({
   SYNAPSE_BASE_URL: z.string().trim().pipe(z.url()).default("http://127.0.0.1:8008"),
   /** What Synapse believes its public address is, and what an Android emulator uses (10.0.2.2 is the host). */
   SYNAPSE_PUBLIC_BASEURL: z.string().trim().pipe(z.url()).default("http://10.0.2.2:8008"),
+  /** Host port of the HTTPS front (loopback only). The public address below uses the same number by default. */
+  SYNAPSE_HTTPS_PORT: z.coerce.number().int().min(1024).max(65535).default(8448),
+  /** The https address an emulator uses, and the base_url of the https well-known. */
+  SYNAPSE_PUBLIC_HTTPS_URL: z.string().trim().pipe(z.url()).default("https://10.0.2.2:8448"),
+  /** Exactly 0 skips the HTTPS front and the local CA (the shape before 0.6.16). Anything else, or unset, keeps it on. */
+  SYNAPSE_TLS: z.string().trim().default(""),
   OPENTODO_BASE_URL: z.string().trim().pipe(z.url()).default("http://127.0.0.1:8082"),
   /** Passed to the OpenTodo container as its own OPENTODO_BASE_URL (cookies, origin check). */
   OPENTODO_PUBLIC_URL: z.string().trim().pipe(z.url()).default("http://10.0.2.2:8082"),
@@ -266,6 +272,12 @@ export interface SynapseConfig extends ProductConfig {
   id: "synapse";
   /** The address Synapse advertises (public_baseurl); an emulator reaches the host at 10.0.2.2. */
   publicBaseUrl: string;
+  /** Host port of the HTTPS front (127.0.0.1 only). */
+  httpsPort: number;
+  /** The https address an emulator uses; also the base_url of the https well-known. No trailing slash. */
+  publicHttpsUrl: string;
+  /** False when SYNAPSE_TLS=0: no front container, no CA, no `tls` object in seed.json. */
+  tlsEnabled: boolean;
 }
 
 export interface OpenTodoConfig extends ProductConfig {
@@ -468,6 +480,9 @@ function buildSynapseConfig(parsed: ParsedEnv): SynapseConfig {
     baseUrl: parsed.SYNAPSE_BASE_URL.replace(/\/$/, ""),
     dbUrl: "none:synapse", // no database the harness opens (SQLite inside the container)
     publicBaseUrl: parsed.SYNAPSE_PUBLIC_BASEURL.replace(/\/$/, ""),
+    httpsPort: parsed.SYNAPSE_HTTPS_PORT,
+    publicHttpsUrl: parsed.SYNAPSE_PUBLIC_HTTPS_URL.replace(/\/+$/, ""),
+    tlsEnabled: parsed.SYNAPSE_TLS !== "0",
   };
 }
 

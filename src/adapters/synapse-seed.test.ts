@@ -88,4 +88,26 @@ describe("synapse-seed", () => {
     assert.throws(() => parseSeed("{"), /not valid JSON/);
     assert.throws(() => parseSeed(JSON.stringify({ ...SEED, version: 2 })), /version/);
   });
+
+  it("the tls object round-trips and an older seed file without it still parses", () => {
+    const tls = {
+      caCertPath: "/x/.harness/synapse/tls/ca.crt",
+      publicHttpsUrl: "https://10.0.2.2:8448",
+      httpsPort: 8448,
+      wellKnownHttp: "http://10.0.2.2:8008/.well-known/matrix/client",
+      wellKnownHttps: "https://10.0.2.2:8448/.well-known/matrix/client",
+    };
+    const withTls = parseSeed(serializeSeed({ ...SEED, tls }));
+    assert.deepEqual(withTls.tls, tls);
+    assert.equal(withTls.version, 1);
+    const without = parseSeed(serializeSeed(SEED));
+    assert.equal(without.tls, undefined);
+    assert.equal("tls" in without, false);
+  });
+
+  it("a malformed tls object is rejected by field name, and the serialised seed holds no key text", () => {
+    const text = serializeSeed({ ...SEED, tls: { caCertPath: "", publicHttpsUrl: "u", httpsPort: 1, wellKnownHttp: "a", wellKnownHttps: "b" } });
+    assert.throws(() => parseSeed(text), /caCertPath/);
+    assert.doesNotMatch(serializeSeed({ ...SEED }), /PRIVATE KEY/);
+  });
 });

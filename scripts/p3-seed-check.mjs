@@ -10,6 +10,8 @@ import { HARNESS_ROOT } from "./lib.mjs";
 const SPEC = {
   synapse: {
     top: ["baseUrl", "publicBaseUrl", "serverName"],
+    // Required unless SYNAPSE_TLS=0. publicHttpsUrl, wellKnownHttp and wellKnownHttps are text; httpsPort is a number.
+    tls: ["caCertPath", "publicHttpsUrl", "wellKnownHttp", "wellKnownHttps"],
     users: {
       admin: ["userId", "localpart", "password", "accessToken", "deviceId"],
       alice: ["userId", "localpart", "password"],
@@ -48,6 +50,19 @@ for (const [product, spec] of Object.entries(SPEC)) {
     if (!isText(seed[field])) problems.push(`${product}: field ${field} is missing or empty`);
   }
   const fields = [...spec.top];
+  if (spec.tls && process.env.SYNAPSE_TLS !== "0") {
+    const tls = seed.tls;
+    if (typeof tls !== "object" || tls === null) {
+      problems.push(`${product}: tls object is missing (set SYNAPSE_TLS=0 if the front is off)`);
+    } else {
+      for (const field of spec.tls) {
+        if (!isText(tls[field])) problems.push(`${product}: tls field ${field} is missing or empty`);
+      }
+      if (!Number.isInteger(tls.httpsPort)) problems.push(`${product}: tls field httpsPort is not an integer`);
+      if (isText(tls.caCertPath) && !existsSync(tls.caCertPath)) problems.push(`${product}: tls.caCertPath does not exist`);
+      fields.push(...spec.tls.map((field) => `tls.${field}`), "tls.httpsPort");
+    }
+  }
   for (const [user, required] of Object.entries(spec.users)) {
     const entry = seed.users?.[user];
     if (typeof entry !== "object" || entry === null) {

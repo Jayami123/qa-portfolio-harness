@@ -133,6 +133,16 @@ export interface SynapseSeedAdmin extends SynapseSeedUser {
   deviceId: string;
 }
 
+/** Additive: present when the HTTPS front is on (SYNAPSE_TLS is not 0). Holds a path and addresses; never a key. */
+export interface SynapseSeedTls {
+  /** Absolute path of the public CA certificate. P3 installs it on the emulator. */
+  caCertPath: string;
+  publicHttpsUrl: string;
+  httpsPort: number;
+  wellKnownHttp: string;
+  wellKnownHttps: string;
+}
+
 export interface SynapseSeedFile {
   version: 1;
   product: "synapse";
@@ -140,6 +150,7 @@ export interface SynapseSeedFile {
   publicBaseUrl: string;
   serverName: string;
   users: { admin: SynapseSeedAdmin; alice: SynapseSeedUser; bob: SynapseSeedUser };
+  tls?: SynapseSeedTls;
 }
 
 export function serializeSeed(seed: SynapseSeedFile): string {
@@ -178,6 +189,21 @@ export function parseSeed(text: string): SynapseSeedFile {
     }
   }
   const admin = asRecord(users.admin, "Synapse seed user admin");
+  let tls: SynapseSeedTls | undefined;
+  if (record.tls !== undefined) {
+    const raw = asRecord(record.tls, "Synapse seed tls");
+    const httpsPort = raw.httpsPort;
+    if (typeof httpsPort !== "number" || !Number.isInteger(httpsPort)) {
+      throw new Error("Synapse seed tls: missing field httpsPort");
+    }
+    tls = {
+      caCertPath: requireString(raw, "caCertPath", "Synapse seed tls"),
+      publicHttpsUrl: requireString(raw, "publicHttpsUrl", "Synapse seed tls"),
+      httpsPort,
+      wellKnownHttp: requireString(raw, "wellKnownHttp", "Synapse seed tls"),
+      wellKnownHttps: requireString(raw, "wellKnownHttps", "Synapse seed tls"),
+    };
+  }
   return {
     version: 1,
     product: "synapse",
@@ -193,5 +219,6 @@ export function parseSeed(text: string): SynapseSeedFile {
       alice: seedUser(users.alice, "alice"),
       bob: seedUser(users.bob, "bob"),
     },
+    ...(tls ? { tls } : {}),
   };
 }

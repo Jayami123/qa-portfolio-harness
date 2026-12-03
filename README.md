@@ -570,13 +570,16 @@ node scripts/p3-seed-check.mjs   # checks both seed files; prints field names on
 | Product | App (127.0.0.1) | Public address (emulator) | Seed file (mode 0600) |
 |---|---|---|---|
 | Synapse `v1.166.0` | `http://127.0.0.1:8008` | `http://10.0.2.2:8008` | `.harness/synapse/seed.json` |
+| Synapse over TLS (nginx front) | `https://127.0.0.1:8448` | `https://10.0.2.2:8448` | `tls` object in the same seed file |
 | OpenTodo `1.11.0` | `http://127.0.0.1:8082` | `http://10.0.2.2:8082` | `.harness/opentodo/seed.json` |
 
 - **Seeded users.** Synapse: `@qa-admin:p3.test` (server admin), `@qa-alice:p3.test`, `@qa-bob:p3.test`; alice and bob own zero devices after `up`. OpenTodo: owner `qa-owner@p3.test`, members `qa-member-a@p3.test` and `qa-member-b@p3.test`, each with an API token. Passwords are generated per run and are never printed; `seed.json` holds them.
-- **Environment variables** (see `.env.example`): `SYNAPSE_BASE_URL`, `SYNAPSE_PUBLIC_BASEURL`, `OPENTODO_BASE_URL`, `OPENTODO_PUBLIC_URL`. The Matrix server name is fixed at `p3.test`.
+- **Environment variables** (see `.env.example`): `SYNAPSE_BASE_URL`, `SYNAPSE_PUBLIC_BASEURL`, `SYNAPSE_HTTPS_PORT`, `SYNAPSE_PUBLIC_HTTPS_URL`, `SYNAPSE_TLS`, `OPENTODO_BASE_URL`, `OPENTODO_PUBLIC_URL`. The Matrix server name is fixed at `p3.test`.
+- **Synapse over HTTPS** ([ADR 0010](docs/adr/0010-synapse-https-front.md)). `up synapse` also starts an nginx front (compose profile `tls`) on `127.0.0.1:8448`. It needs `openssl` on `PATH`. The harness makes a local CA once (`CN=qa-portfolio-harness local CA`, 10 years) and a leaf for `localhost`, `10.0.2.2` and `127.0.0.1` (1 year, made again when under 30 days remain), under `.harness/synapse/tls/`. `seed.json` gains an additive `tls` object: `caCertPath` (the public `ca.crt`; the app under test must trust it, which P3 does on the emulator), `publicHttpsUrl`, `httpsPort`, `wellKnownHttp` and `wellKnownHttps`. Keys (`ca.key`, `leaf.key`) stay in `.harness/` and are never printed or uploaded. `SYNAPSE_TLS=0` skips the front and the CA and leaves the old shape. The http port `8008` is unchanged either way.
+- **Client well-known.** `GET /.well-known/matrix/client` returns `{"m.homeserver":{"base_url":"http://10.0.2.2:8008/"}}` on http (Synapse's own answer; it serves it because `public_baseurl` is set) and `{"m.homeserver":{"base_url":"https://10.0.2.2:8448"}}` on https (the front answers it, so each scheme names itself). Password login (`m.login.password`) is listed on both.
 - **Why `10.0.2.2`.** It is the Android emulator's alias for the host. Host-side calls use `127.0.0.1`; the apps are pointed at `10.0.2.2`, and each server is told that address as its public one (Synapse `public_baseurl`, OpenTodo `OPENTODO_BASE_URL`). `10.0.2.2` is not reachable from the runner itself.
 - **State and teardown.** State lives under `.harness/<product>/`. A plain `down` keeps the volume, `secrets.json` and `seed.json` (a second `up` is idempotent). `SYNAPSE_DOWN_VOLUMES=1` or `OPENTODO_DOWN_VOLUMES=1` (exactly `1`) removes the volume, `secrets.json` and `seed.json`.
-- **CI.** The advisory workflow `.github/workflows/p3-adapters.yml` starts both products, checks the seed files, runs a second `up`, and confirms no `qa-harness-*` container is left.
+- **CI.** The advisory workflow `.github/workflows/p3-adapters.yml` starts both products, checks the seed files and the https front (well-known, login flows, certificate names), runs a second `up` (the CA fingerprint must not change), and confirms no `qa-harness-*` container is left.
 
 ## License
 

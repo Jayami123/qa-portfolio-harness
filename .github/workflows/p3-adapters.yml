@@ -14,6 +14,7 @@ on:
       - "src/adapters/synapse*"
       - "src/adapters/opentodo*"
       - "src/config.ts"
+      - "src/internal/compose.ts"
       - "src/types.ts"
       - "scripts/lib.mjs"
       - "scripts/p3-seed-check.mjs"
@@ -27,6 +28,7 @@ on:
       - "src/adapters/synapse*"
       - "src/adapters/opentodo*"
       - "src/config.ts"
+      - "src/internal/compose.ts"
       - "src/types.ts"
       - "scripts/lib.mjs"
       - "scripts/p3-seed-check.mjs"
@@ -45,7 +47,7 @@ defaults:
     shell: bash
 
 jobs:
-  # Step caps sum to 28 minutes; margin 12 minutes.
+  # Step caps sum to 29 minutes; margin 11 minutes.
   p3-stack:
     name: synapse and opentodo, readiness and seed
     runs-on: ubuntu-latest
@@ -82,9 +84,24 @@ jobs:
         timeout-minutes: 1
         run: node scripts/p3-seed-check.mjs
 
+      - name: Synapse over https (well-known, login flows, certificate names)
+        timeout-minutes: 1
+        run: |
+          CA=.harness/synapse/tls/ca.crt
+          test "$(curl -sS --cacert "$CA" https://127.0.0.1:8448/.well-known/matrix/client)" = '{"m.homeserver":{"base_url":"https://10.0.2.2:8448"}}'
+          curl -sS --cacert "$CA" https://127.0.0.1:8448/_matrix/client/v3/login | grep -q m.login.password
+          curl -sS http://127.0.0.1:8008/_matrix/client/v3/login | grep -q m.login.password
+          curl -sS http://127.0.0.1:8008/.well-known/matrix/client | grep -q '"base_url":"http://10.0.2.2:8008/"'
+          openssl verify -CAfile "$CA" .harness/synapse/tls/leaf.crt
+          openssl x509 -in .harness/synapse/tls/leaf.crt -noout -ext subjectAltName | tee san.txt
+          grep -q 'DNS:localhost' san.txt && grep -q 'IP Address:10.0.2.2' san.txt && grep -q 'IP Address:127.0.0.1' san.txt
+          openssl x509 -in "$CA" -noout -fingerprint -sha256 | tee ca-fp.txt
+
       - name: Second up on the same volumes (idempotency)
         timeout-minutes: 4
-        run: node scripts/up.mjs synapse && node scripts/up.mjs opentodo && node scripts/p3-seed-check.mjs
+        run: |
+          node scripts/up.mjs synapse && node scripts/up.mjs opentodo && node scripts/p3-seed-check.mjs
+          openssl x509 -in .harness/synapse/tls/ca.crt -noout -fingerprint -sha256 | diff - ca-fp.txt && echo "CA unchanged"
 
       - name: Down
         if: always()
