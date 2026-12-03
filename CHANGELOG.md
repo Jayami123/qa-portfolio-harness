@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.6.16] - 2026-12-03
+
 Synapse is also served over HTTPS, with a harness-made local CA and the client well-known on both schemes. Additive and backwards compatible: `http://127.0.0.1:8008`, `public_baseurl`, the seeded users and the `seed.json` fields that exist today are unchanged, and `seed.json` `version` stays `1`.
 
 - New compose service `synapse-tls` (nginx `1.28-alpine`, pinned by digest in `docs/pins/p3.md`; compose profile `tls`) on `127.0.0.1:8448`. The `synapse` service is not touched.
