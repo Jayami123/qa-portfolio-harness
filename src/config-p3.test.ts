@@ -5,7 +5,7 @@ import { loadProductConfig, resetConfigCache } from "./config.js";
 import { HARNESS_ROOT } from "./paths.js";
 import { isForkProductId, P3_PRODUCT_IDS } from "./types.js";
 
-const KEYS = ["SYNAPSE_BASE_URL", "SYNAPSE_PUBLIC_BASEURL", "OPENTODO_BASE_URL", "OPENTODO_PUBLIC_URL"];
+const KEYS = ["SYNAPSE_BASE_URL", "SYNAPSE_PUBLIC_BASEURL", "SYNAPSE_HTTPS_PORT", "SYNAPSE_PUBLIC_HTTPS_URL", "SYNAPSE_TLS", "OPENTODO_BASE_URL", "OPENTODO_PUBLIC_URL"];
 
 describe("P3 config (ADR 0009)", () => {
   const saved = new Map<string, string | undefined>();
@@ -31,6 +31,9 @@ describe("P3 config (ADR 0009)", () => {
     const synapse = loadProductConfig("synapse");
     assert.equal(synapse.baseUrl, "http://127.0.0.1:8008");
     assert.equal(synapse.publicBaseUrl, "http://10.0.2.2:8008");
+    assert.equal(synapse.httpsPort, 8448);
+    assert.equal(synapse.publicHttpsUrl, "https://10.0.2.2:8448");
+    assert.equal(synapse.tlsEnabled, true);
     const opentodo = loadProductConfig("opentodo");
     assert.equal(opentodo.baseUrl, "http://127.0.0.1:8082");
     assert.equal(opentodo.publicUrl, "http://10.0.2.2:8082");
@@ -49,6 +52,23 @@ describe("P3 config (ADR 0009)", () => {
     process.env.OPENTODO_PUBLIC_URL = "not a url";
     resetConfigCache();
     assert.throws(() => loadProductConfig("opentodo"));
+  });
+
+  it("the https settings: port range, trailing slash, and SYNAPSE_TLS is off only for exactly 0", () => {
+    process.env.SYNAPSE_HTTPS_PORT = "9443";
+    process.env.SYNAPSE_PUBLIC_HTTPS_URL = "https://10.0.2.2:9443/";
+    process.env.SYNAPSE_TLS = "0";
+    resetConfigCache();
+    const off = loadProductConfig("synapse");
+    assert.equal(off.httpsPort, 9443);
+    assert.equal(off.publicHttpsUrl, "https://10.0.2.2:9443");
+    assert.equal(off.tlsEnabled, false);
+    process.env.SYNAPSE_TLS = "1";
+    resetConfigCache();
+    assert.equal(loadProductConfig("synapse").tlsEnabled, true);
+    process.env.SYNAPSE_HTTPS_PORT = "80";
+    resetConfigCache();
+    assert.throws(() => loadProductConfig("synapse"));
   });
 
   it("P3 ids are image-only products, not forks", () => {
