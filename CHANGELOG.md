@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+Synapse is also served over HTTPS, with a harness-made local CA and the client well-known on both schemes. Additive and backwards compatible: `http://127.0.0.1:8008`, `public_baseurl`, the seeded users and the `seed.json` fields that exist today are unchanged, and `seed.json` `version` stays `1`.
+
+- New compose service `synapse-tls` (nginx `1.28-alpine`, pinned by digest in `docs/pins/p3.md`; compose profile `tls`) on `127.0.0.1:8448`. The `synapse` service is not touched.
+- New environment variables: `SYNAPSE_HTTPS_PORT` (default `8448`), `SYNAPSE_PUBLIC_HTTPS_URL` (`https://10.0.2.2:8448`) and `SYNAPSE_TLS` (on unless exactly `0`; `0` skips the front and the CA).
+- Local CA and leaf made with the host `openssl` under `.harness/synapse/tls/`. The CA is made once and reused; the leaf is made again when it has under 30 days left or other names. `SYNAPSE_DOWN_VOLUMES=1` also removes that folder.
+- `/.well-known/matrix/client`: on http it is Synapse's own answer (`{"m.homeserver":{"base_url":"http://10.0.2.2:8008/"}}`; it was already served in 0.6.15 because `public_baseurl` is set); on https the front answers `{"m.homeserver":{"base_url":"https://10.0.2.2:8448"}}`. `up` waits for it and for `m.login.password` in the https login flows, using the CA.
+- `seed.json` gains an additive `tls` object: `caCertPath`, `publicHttpsUrl`, `httpsPort`, `wellKnownHttp`, `wellKnownHttps`. No key is ever written to it.
+- `ComposeOptions` gains an optional `profiles` list (placed as `--profile` before the subcommand); unset, the arguments are as before.
+- `scripts/p3-seed-check.mjs` also checks the `tls` fields and that `caCertPath` exists (skipped when `SYNAPSE_TLS=0`).
+- Docs and tests: [ADR 0010](docs/adr/0010-synapse-https-front.md), README "P3 products", `docs/pins/p3.md`, tests for the CA and leaf, SAN parsing, the well-known body, the front config, the compose ports and the seed round trip.
+
 ## [0.6.15] - 2026-12-02
 
 Adds two image-only products for P3 (mobile): `synapse` (Matrix homeserver, for Element X) and `opentodo` (the OpenTodo server). Additive and backwards compatible: new product ids, new environment variables and new files only. No consumer repin is needed for P1, P2, P4, P5 or P6; P3 repins after the release tag.
