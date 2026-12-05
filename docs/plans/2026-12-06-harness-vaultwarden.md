@@ -27,3 +27,7 @@ D1 `ROCKET_TLS` in the container (nginx front only if that fails). D2 share the 
 - `docs: note the missing licence file in the bitwarden cli package` (the published tarball ships no `LICENSE.txt`).
 - `chore: generalise the synapse tls helper`.
 - `refactor: share the https get helper between adapters`.
+
+### E5 ruling (owner, option 1)
+
+Licence of record for `@bitwarden/cli@2026.11.1`: the root `LICENSE.txt` of `bitwarden/clients` at tag `cli-v2026.11.1` (commit `44e7e9727ca78de9ca3e9a7ecea1f187165c8ce1`), https://github.com/bitwarden/clients/blob/cli-v2026.11.1/LICENSE.txt . It sets GPL v3.0 as the default and reserves the Bitwarden License v1.0 for `/bitwarden_license`; `apps/cli` is outside that directory, so GPL-3.0 applies. Running `bw` as a dev-only verifier (npx at an exact version, never in `package.json`) is allowed.
