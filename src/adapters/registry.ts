@@ -9,6 +9,7 @@ import { OutlineAdapter } from "./outline.adapter.js";
 import { PenpotAdapter } from "./penpot.adapter.js";
 import { SynapseAdapter } from "./synapse.adapter.js";
 import { OpenTodoAdapter } from "./opentodo.adapter.js";
+import { VaultwardenAdapter } from "./vaultwarden.adapter.js";
 import { TwentyAdapter } from "./twenty.adapter.js";
 import { LibreChatAdapter } from "./librechat.adapter.js";
 import { OpenClawAdapter } from "./openclaw.adapter.js";
@@ -44,6 +45,8 @@ export function getAdapter(id: ProductId): ProductAdapter {
       return new SynapseAdapter(loadProductConfig("synapse"));
     case "opentodo":
       return new OpenTodoAdapter(loadProductConfig("opentodo"));
+    case "vaultwarden":
+      return new VaultwardenAdapter(loadProductConfig("vaultwarden"));
     default: {
       const exhaustive: never = id;
       throw new Error(`Unknown product id: ${String(exhaustive)}`);

@@ -72,7 +72,7 @@ describe("P3 config (ADR 0009)", () => {
   });
 
   it("P3 ids are image-only products, not forks", () => {
-    assert.deepEqual([...P3_PRODUCT_IDS], ["synapse", "opentodo"]);
+    assert.deepEqual([...P3_PRODUCT_IDS], ["synapse", "opentodo", "vaultwarden"]);
     assert.equal(isForkProductId("synapse"), false);
     assert.equal(isForkProductId("opentodo"), false);
     assert.equal(isForkProductId("cal"), true);
