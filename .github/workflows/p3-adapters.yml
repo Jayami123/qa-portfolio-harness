@@ -53,11 +53,11 @@ defaults:
     shell: bash
 
 jobs:
-  # Step caps sum to 43 minutes; margin 7 minutes.
+  # Job cap 40 minutes, measured against the worst real run (1m25s), not the sum of the step caps (43 minutes).
   p3-stack:
     name: synapse, opentodo and vaultwarden, readiness and seed
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 40
     steps:
       - name: Checkout
         timeout-minutes: 1
