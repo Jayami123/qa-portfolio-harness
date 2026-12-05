@@ -1,6 +1,6 @@
-# P3 adapters (ADR 0009). Starts Synapse and OpenTodo through the harness scripts, waits for readiness, checks the seed
-# files (field names only), runs a second `up` on the same volumes (idempotency), then stops both and checks that no
-# qa-harness container is left.
+# P3 adapters (ADR 0009, 0011). Starts Synapse, OpenTodo and Vaultwarden through the harness scripts, waits for readiness,
+# checks the seed files (field names only), proves the Vaultwarden account with the official Bitwarden CLI, runs a second
+# `up` on the same volumes (idempotency), then stops all three and checks that no qa-harness container is left.
 #
 # Advisory, not a required check. It pulls public images. Nothing from .harness/ (secrets.json, seed.json) is uploaded or
 # printed; the last step lists file names only.
@@ -13,6 +13,9 @@ on:
       - "docker/opentodo*"
       - "src/adapters/synapse*"
       - "src/adapters/opentodo*"
+      - "docker/vaultwarden*"
+      - "src/adapters/vaultwarden*"
+      - "scripts/live/vaultwarden-bw-proof.mjs"
       - "src/config.ts"
       - "src/internal/compose.ts"
       - "src/types.ts"
@@ -27,6 +30,9 @@ on:
       - "docker/opentodo*"
       - "src/adapters/synapse*"
       - "src/adapters/opentodo*"
+      - "docker/vaultwarden*"
+      - "src/adapters/vaultwarden*"
+      - "scripts/live/vaultwarden-bw-proof.mjs"
       - "src/config.ts"
       - "src/internal/compose.ts"
       - "src/types.ts"
@@ -47,9 +53,9 @@ defaults:
     shell: bash
 
 jobs:
-  # Step caps sum to 29 minutes; margin 11 minutes.
+  # Job cap 40 minutes, measured against the worst real run (1m25s), not the sum of the step caps (43 minutes).
   p3-stack:
-    name: synapse and opentodo, readiness and seed
+    name: synapse, opentodo and vaultwarden, readiness and seed
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -76,9 +82,13 @@ jobs:
         timeout-minutes: 4
         run: node scripts/up.mjs opentodo
 
+      - name: Up vaultwarden
+        timeout-minutes: 4
+        run: node scripts/up.mjs vaultwarden
+
       - name: Ready
         timeout-minutes: 2
-        run: node scripts/ready.mjs synapse opentodo
+        run: node scripts/ready.mjs synapse opentodo vaultwarden
 
       - name: Seed files
         timeout-minutes: 1
@@ -97,16 +107,24 @@ jobs:
           grep -q 'DNS:localhost' san.txt && grep -q 'IP Address:10.0.2.2' san.txt && grep -q 'IP Address:127.0.0.1' san.txt
           openssl x509 -in "$CA" -noout -fingerprint -sha256 | tee ca-fp.txt
 
-      - name: Second up on the same volumes (idempotency)
-        timeout-minutes: 4
+      - name: Vaultwarden over https (CA required) and the official bw CLI
+        timeout-minutes: 8
         run: |
-          node scripts/up.mjs synapse && node scripts/up.mjs opentodo && node scripts/p3-seed-check.mjs
+          CA=.harness/synapse/tls/ca.crt
+          curl -fsS --cacert "$CA" https://127.0.0.1:8449/alive > /dev/null
+          if curl -fsS https://127.0.0.1:8449/alive > /dev/null 2>&1; then echo "https worked without the CA"; exit 1; fi
+          node scripts/live/vaultwarden-bw-proof.mjs
+
+      - name: Second up on the same volumes (idempotency)
+        timeout-minutes: 6
+        run: |
+          node scripts/up.mjs synapse && node scripts/up.mjs opentodo && node scripts/up.mjs vaultwarden && node scripts/p3-seed-check.mjs
           openssl x509 -in .harness/synapse/tls/ca.crt -noout -fingerprint -sha256 | diff - ca-fp.txt && echo "CA unchanged"
 
       - name: Down
         if: always()
         timeout-minutes: 3
-        run: node scripts/down.mjs opentodo && node scripts/down.mjs synapse
+        run: node scripts/down.mjs vaultwarden && node scripts/down.mjs opentodo && node scripts/down.mjs synapse
 
       - name: No harness containers left
         if: always()
@@ -118,4 +136,4 @@ jobs:
       - name: Harness state files (names only)
         if: always()
         timeout-minutes: 1
-        run: ls -A .harness/synapse .harness/opentodo 2>&1 || true
+        run: ls -A .harness/synapse .harness/opentodo .harness/vaultwarden 2>&1 || true

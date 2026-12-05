@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+Adds `vaultwarden` (a Bitwarden-compatible server) as a P3 product, for the Bitwarden Android spike. Additive and backwards compatible: a new product id, new environment variables and new files only. Synapse, OpenTodo and every other product behave exactly as in 0.6.16, and their `seed.json` contracts and compose files are unchanged. P3 repins after the release tag.
+
+- New id `vaultwarden` (`P3ProductId`, `P3_PRODUCT_IDS`, `scripts/lib.mjs`); `npm run up -- vaultwarden` and `npm run down -- vaultwarden`. Image `vaultwarden/server:1.37.5` pinned by index digest in `docs/pins/p3.md` (AGPL-3.0, `linux/amd64` listed).
+- Always https: the server terminates TLS itself (`ROCKET_TLS`, single-file mounts) with the Synapse CA and leaf from `.harness/synapse/tls/` (one CA for the emulator). `up` waits for `/alive` over https using the CA, never `-k`. `SYNAPSE_DOWN_VOLUMES=1` removes that CA; the next `up vaultwarden` makes it again.
+- New environment variables: `VAULTWARDEN_BASE_URL` (default `https://127.0.0.1:8449`), `VAULTWARDEN_PUBLIC_URL` (`https://10.0.2.2:8449`, passed as `DOMAIN`), `VAULTWARDEN_HTTPS_PORT` (`8449`), and `VAULTWARDEN_DOWN_VOLUMES` (exactly `1` removes the volume, `secrets.json` and `seed.json`).
+- One account, `qa-vault@p3.test`, registered through `/identity/accounts/register/send-verification-email` and `register/finish` with client-side crypto written with `node:crypto` (no new dependency): PBKDF2-SHA256 at 600000 iterations, HKDF-Expand stretch, AES-256-CBC-HMAC EncStrings, RSA 2048. A second `up` registers nothing and changes no password. Sign-up is limited to `@p3.test` (a non-empty whitelist overrides `SIGNUPS_ALLOWED=false`), not closed.
+- `.harness/vaultwarden/seed.json` (mode 0600, version 1): `baseUrl`, `publicUrl`, `account` (`email`, `masterPassword`, `kdf`), `tls` (`caCertPath`, `publicHttpsUrl`, `httpsPort`). The master password is the only credential; no derived value is written.
+- `scripts/live/vaultwarden-bw-proof.mjs`: the official Bitwarden CLI (`@bitwarden/cli@2026.11.1`, through `npx`, not a dependency; GPL-3.0 by default per the root `LICENSE.txt` at tag `cli-v2026.11.1`) logs in, unlocks, syncs, creates and reads back a note, deletes it and logs out. Added to the advisory `p3-adapters.yml`, with its own step timeouts.
+- `scripts/p3-seed-check.mjs` also checks the Vaultwarden seed when it exists; its checks for Synapse and OpenTodo are unchanged.
+- Docs and tests: [ADR 0011](docs/adr/0011-vaultwarden-product.md), README "P3 products", `docs/pins/p3.md` (image row, and the Bitwarden APK row, not fetched by the harness), tests for the compose file, config, secrets, crypto, request builders and the seed contract (including the P3 mask pattern). `src/config-p3.test.ts` now expects `vaultwarden` in `P3_PRODUCT_IDS`.
+
 ## [0.6.16] - 2026-12-03
 
 Synapse is also served over HTTPS, with a harness-made local CA and the client well-known on both schemes. Additive and backwards compatible: `http://127.0.0.1:8008`, `public_baseurl`, the seeded users and the `seed.json` fields that exist today are unchanged, and `seed.json` `version` stays `1`.

@@ -12,11 +12,11 @@ export type P4ProductId =
   | "openclaw";
 
 /** P3 (mobile) products: image-only servers the Android emulator talks to. Same state-folder convention as P4 (ADR 0009). */
-export type P3ProductId = "synapse" | "opentodo";
+export type P3ProductId = "synapse" | "opentodo" | "vaultwarden";
 
 export type ProductId = ForkProductId | P4ProductId | P3ProductId;
 
-export const P3_PRODUCT_IDS: readonly P3ProductId[] = ["synapse", "opentodo"];
+export const P3_PRODUCT_IDS: readonly P3ProductId[] = ["synapse", "opentodo", "vaultwarden"];
 
 export const P4_PRODUCT_IDS: readonly P4ProductId[] = [
   "nextcloud",

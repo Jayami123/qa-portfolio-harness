@@ -1,0 +1,41 @@
+# Harness-owned Vaultwarden (Bitwarden-compatible server) for P3 (ADR 0011). It serves https itself (ROCKET_TLS) with the
+# harness-made local CA and leaf (.harness/synapse/tls, ADR 0010). No secret is written in this file: the account is created
+# by the adapter through the public registration API. Sign-up is limited to the p3.test domain; no admin page, no mail.
+#
+#   node scripts/up.mjs vaultwarden
+name: qa-harness-vaultwarden
+
+services:
+  vaultwarden:
+    image: vaultwarden/server:1.37.5@sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f
+    restart: "no"
+    environment:
+      # The address clients use. 10.0.2.2 is the Android emulator's alias for the host.
+      DOMAIN: ${VAULTWARDEN_PUBLIC_URL:?set by the adapter}
+      ROCKET_TLS: '{certs="/tls/leaf.crt",key="/tls/leaf.key"}'
+      # SIGNUPS_ALLOWED=false alone would close sign-up, but a non-empty whitelist overrides it (is_signup_allowed), so sign-up
+      # is limited to @p3.test, not closed.
+      SIGNUPS_ALLOWED: "false"
+      SIGNUPS_DOMAINS_WHITELIST: p3.test
+      SIGNUPS_VERIFY: "false"
+      LOG_LEVEL: info
+      DISABLE_ICON_DOWNLOAD: "true"
+      PUSH_ENABLED: "false"
+    ports:
+      # Loopback only. 10.0.2.2 is the Android emulator's alias for the host, so an emulator reaches this at https://10.0.2.2:8449.
+      - "127.0.0.1:${VAULTWARDEN_HTTPS_PORT:-8449}:80"
+    volumes:
+      - vaultwarden_harness_data:/data
+      # Single files, not the directory: ca.key never enters a container.
+      - "${VAULTWARDEN_TLS_DIR:?set by the adapter}/leaf.crt:/tls/leaf.crt:ro"
+      - "${VAULTWARDEN_TLS_DIR:?set by the adapter}/leaf.key:/tls/leaf.key:ro"
+      - "${VAULTWARDEN_TLS_DIR:?set by the adapter}/ca.crt:/tls/ca.crt:ro"
+    healthcheck:
+      # Verifies the leaf against the CA (the image's own check uses --insecure), so a broken chain makes the container unhealthy.
+      test: ["CMD", "curl", "-fsS", "--cacert", "/tls/ca.crt", "https://127.0.0.1:80/alive"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  vaultwarden_harness_data: {}

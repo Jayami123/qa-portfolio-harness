@@ -162,6 +162,12 @@ const envSchema = z.object({
   OPENTODO_BASE_URL: z.string().trim().pipe(z.url()).default("http://127.0.0.1:8082"),
   /** Passed to the OpenTodo container as its own OPENTODO_BASE_URL (cookies, origin check). */
   OPENTODO_PUBLIC_URL: z.string().trim().pipe(z.url()).default("http://10.0.2.2:8082"),
+  /** Vaultwarden is always https (the harness CA); Bitwarden Android refuses cleartext. */
+  VAULTWARDEN_BASE_URL: z.string().trim().pipe(z.url()).default("https://127.0.0.1:8449"),
+  /** Passed to the container as DOMAIN, and what an Android emulator uses (10.0.2.2 is the host). */
+  VAULTWARDEN_PUBLIC_URL: z.string().trim().pipe(z.url()).default("https://10.0.2.2:8449"),
+  /** Host port (loopback only), mapped to the container's ROCKET_PORT. */
+  VAULTWARDEN_HTTPS_PORT: z.coerce.number().int().min(1024).max(65535).default(8449),
   PENPOT_BASE_URL: z.string().trim().pipe(z.url()).default("http://127.0.0.1:9001"),
   PENPOT_MCP_URL: z.string().trim().pipe(z.url()).default("http://127.0.0.1:4401/mcp"),
   PENPOT_DB_URL: z.string().trim().min(1).default("postgres://penpot@127.0.0.1:5462/penpot"),
@@ -284,6 +290,14 @@ export interface OpenTodoConfig extends ProductConfig {
   id: "opentodo";
   /** The address the container is told it is served from (OPENTODO_BASE_URL inside the container). */
   publicUrl: string;
+}
+
+export interface VaultwardenConfig extends ProductConfig {
+  id: "vaultwarden";
+  /** The address the container is told it is served from (DOMAIN inside the container). No trailing slash. */
+  publicUrl: string;
+  /** Host port (127.0.0.1 only), mapped to the container's ROCKET_PORT. */
+  httpsPort: number;
 }
 
 export interface PenpotConfig extends ProductConfig {
@@ -486,6 +500,17 @@ function buildSynapseConfig(parsed: ParsedEnv): SynapseConfig {
   };
 }
 
+function buildVaultwardenConfig(parsed: ParsedEnv): VaultwardenConfig {
+  return {
+    id: "vaultwarden",
+    productRoot: p4ProductRoot("vaultwarden"), // P3 reuses the P4 state-folder convention
+    baseUrl: parsed.VAULTWARDEN_BASE_URL.replace(/\/+$/, ""),
+    dbUrl: "none:vaultwarden", // no database the harness opens (SQLite inside the named volume)
+    publicUrl: parsed.VAULTWARDEN_PUBLIC_URL.replace(/\/+$/, ""),
+    httpsPort: parsed.VAULTWARDEN_HTTPS_PORT,
+  };
+}
+
 function buildOpenTodoConfig(parsed: ParsedEnv): OpenTodoConfig {
   return {
     id: "opentodo",
@@ -635,6 +660,7 @@ export function loadProductConfig(id: "nextcloud"): NextcloudConfig;
 export function loadProductConfig(id: "outline"): OutlineConfig;
 export function loadProductConfig(id: "synapse"): SynapseConfig;
 export function loadProductConfig(id: "opentodo"): OpenTodoConfig;
+export function loadProductConfig(id: "vaultwarden"): VaultwardenConfig;
 export function loadProductConfig(id: "penpot"): PenpotConfig;
 export function loadProductConfig(id: "mattermost"): MattermostConfig;
 export function loadProductConfig(id: "litellm"): LiteLlmConfig;
@@ -667,6 +693,8 @@ export function loadProductConfig(id: ProductId): ProductConfig {
       return buildSynapseConfig(parsed);
     case "opentodo":
       return buildOpenTodoConfig(parsed);
+    case "vaultwarden":
+      return buildVaultwardenConfig(parsed);
     case "penpot":
       return buildPenpotConfig(parsed);
     case "mattermost":

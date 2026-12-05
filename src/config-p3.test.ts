@@ -5,7 +5,7 @@ import { loadProductConfig, resetConfigCache } from "./config.js";
 import { HARNESS_ROOT } from "./paths.js";
 import { isForkProductId, P3_PRODUCT_IDS } from "./types.js";
 
-const KEYS = ["SYNAPSE_BASE_URL", "SYNAPSE_PUBLIC_BASEURL", "SYNAPSE_HTTPS_PORT", "SYNAPSE_PUBLIC_HTTPS_URL", "SYNAPSE_TLS", "OPENTODO_BASE_URL", "OPENTODO_PUBLIC_URL"];
+const KEYS = ["SYNAPSE_BASE_URL", "SYNAPSE_PUBLIC_BASEURL", "SYNAPSE_HTTPS_PORT", "SYNAPSE_PUBLIC_HTTPS_URL", "SYNAPSE_TLS", "OPENTODO_BASE_URL", "OPENTODO_PUBLIC_URL", "VAULTWARDEN_BASE_URL", "VAULTWARDEN_PUBLIC_URL", "VAULTWARDEN_HTTPS_PORT"];
 
 describe("P3 config (ADR 0009)", () => {
   const saved = new Map<string, string | undefined>();
@@ -71,10 +71,35 @@ describe("P3 config (ADR 0009)", () => {
     assert.throws(() => loadProductConfig("synapse"));
   });
 
+  it("vaultwarden: defaults, overrides, trailing slash, port range and bad values", () => {
+    const defaults = loadProductConfig("vaultwarden");
+    assert.equal(defaults.baseUrl, "https://127.0.0.1:8449");
+    assert.equal(defaults.publicUrl, "https://10.0.2.2:8449");
+    assert.equal(defaults.httpsPort, 8449);
+    assert.equal(defaults.productRoot, path.join(HARNESS_ROOT, ".harness", "vaultwarden"));
+    assert.equal(defaults.dbUrl, "none:vaultwarden");
+    process.env.VAULTWARDEN_BASE_URL = "https://127.0.0.1:9449/";
+    process.env.VAULTWARDEN_PUBLIC_URL = "https://10.0.2.2:9449/";
+    process.env.VAULTWARDEN_HTTPS_PORT = "9449";
+    resetConfigCache();
+    const changed = loadProductConfig("vaultwarden");
+    assert.equal(changed.baseUrl, "https://127.0.0.1:9449");
+    assert.equal(changed.publicUrl, "https://10.0.2.2:9449");
+    assert.equal(changed.httpsPort, 9449);
+    process.env.VAULTWARDEN_HTTPS_PORT = "80";
+    resetConfigCache();
+    assert.throws(() => loadProductConfig("vaultwarden"));
+    process.env.VAULTWARDEN_HTTPS_PORT = "9449";
+    process.env.VAULTWARDEN_PUBLIC_URL = "not a url";
+    resetConfigCache();
+    assert.throws(() => loadProductConfig("vaultwarden"));
+  });
+
   it("P3 ids are image-only products, not forks", () => {
-    assert.deepEqual([...P3_PRODUCT_IDS], ["synapse", "opentodo"]);
+    assert.deepEqual([...P3_PRODUCT_IDS], ["synapse", "opentodo", "vaultwarden"]);
     assert.equal(isForkProductId("synapse"), false);
     assert.equal(isForkProductId("opentodo"), false);
+    assert.equal(isForkProductId("vaultwarden"), false);
     assert.equal(isForkProductId("cal"), true);
   });
 });
