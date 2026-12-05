@@ -7,7 +7,7 @@
 
 Shared TypeScript package for the owner’s QA portfolio. This is the **only** place that knows how to start each product, wait until it is healthy, seed a test user, mint an auth token, and open a **read-only** Postgres connection.
 
-Consumers: **P1** (web e2e), **P2** (backend/webhooks), **P4** (AI agents over MCP), **P5** (appsec), **P6** (load). Mobile (P3, Android emulator) consumes the image-only `synapse` and `opentodo` products; this repository still has no emulator, APK or mobile test code.
+Consumers: **P1** (web e2e), **P2** (backend/webhooks), **P4** (AI agents over MCP), **P5** (appsec), **P6** (load). Mobile (P3, Android emulator) consumes the image-only `synapse`, `opentodo` and `vaultwarden` products; this repository still has no emulator, APK or mobile test code.
 
 Profile hub (later): [github.com/Jayami123](https://github.com/Jayami123)
 
@@ -556,15 +556,17 @@ DeepSeek as the `p4-nightly` provider (v0.6.11, plan: none; see `docs/pins/p4.md
 
 The aliases stay `p4-stub` and `p4-nightly`, with no fallback between providers.
 
-## P3 products (Synapse, OpenTodo)
+## P3 products (Synapse, OpenTodo, Vaultwarden)
 
-These two products are image-only servers for the P3 mobile suite: no fork is read. Each has a compose file under `docker/`, a pinned image digest in [`docs/pins/p3.md`](docs/pins/p3.md), and an adapter. Decisions are in [ADR 0009](docs/adr/0009-p3-products.md). Linux only (needs Docker).
+These products are image-only servers for the P3 mobile suite: no fork is read. Each has a compose file under `docker/`, a pinned image digest in [`docs/pins/p3.md`](docs/pins/p3.md), and an adapter. Decisions are in [ADR 0009](docs/adr/0009-p3-products.md). Linux only (needs Docker).
 
 ```bash
 npm run up -- synapse       # then: npm run down -- synapse
 npm run up -- opentodo      # then: npm run down -- opentodo
-node scripts/ready.mjs synapse opentodo
-node scripts/p3-seed-check.mjs   # checks both seed files; prints field names only
+npm run up -- vaultwarden   # then: npm run down -- vaultwarden
+node scripts/ready.mjs synapse opentodo vaultwarden
+node scripts/p3-seed-check.mjs   # checks the seed files that exist; prints field names only
+node scripts/live/vaultwarden-bw-proof.mjs   # Vaultwarden: the official bw CLI logs in, syncs and reads an item
 ```
 
 | Product | App (127.0.0.1) | Public address (emulator) | Seed file (mode 0600) |
@@ -572,14 +574,16 @@ node scripts/p3-seed-check.mjs   # checks both seed files; prints field names on
 | Synapse `v1.166.0` | `http://127.0.0.1:8008` | `http://10.0.2.2:8008` | `.harness/synapse/seed.json` |
 | Synapse over TLS (nginx front) | `https://127.0.0.1:8448` | `https://10.0.2.2:8448` | `tls` object in the same seed file |
 | OpenTodo `1.11.0` | `http://127.0.0.1:8082` | `http://10.0.2.2:8082` | `.harness/opentodo/seed.json` |
+| Vaultwarden `1.37.5` (https only) | `https://127.0.0.1:8449` | `https://10.0.2.2:8449` | `.harness/vaultwarden/seed.json` |
 
-- **Seeded users.** Synapse: `@qa-admin:p3.test` (server admin), `@qa-alice:p3.test`, `@qa-bob:p3.test`; alice and bob own zero devices after `up`. OpenTodo: owner `qa-owner@p3.test`, members `qa-member-a@p3.test` and `qa-member-b@p3.test`, each with an API token. Passwords are generated per run and are never printed; `seed.json` holds them.
-- **Environment variables** (see `.env.example`): `SYNAPSE_BASE_URL`, `SYNAPSE_PUBLIC_BASEURL`, `SYNAPSE_HTTPS_PORT`, `SYNAPSE_PUBLIC_HTTPS_URL`, `SYNAPSE_TLS`, `OPENTODO_BASE_URL`, `OPENTODO_PUBLIC_URL`. The Matrix server name is fixed at `p3.test`.
+- **Seeded users.** Synapse: `@qa-admin:p3.test` (server admin), `@qa-alice:p3.test`, `@qa-bob:p3.test`; alice and bob own zero devices after `up`. OpenTodo: owner `qa-owner@p3.test`, members `qa-member-a@p3.test` and `qa-member-b@p3.test`, each with an API token. Vaultwarden: one account, `qa-vault@p3.test`, no vault items. Passwords are generated per run and are never printed; `seed.json` holds them.
+- **Environment variables** (see `.env.example`): `SYNAPSE_BASE_URL`, `SYNAPSE_PUBLIC_BASEURL`, `SYNAPSE_HTTPS_PORT`, `SYNAPSE_PUBLIC_HTTPS_URL`, `SYNAPSE_TLS`, `OPENTODO_BASE_URL`, `OPENTODO_PUBLIC_URL`, `VAULTWARDEN_BASE_URL`, `VAULTWARDEN_PUBLIC_URL`, `VAULTWARDEN_HTTPS_PORT`. The Matrix server name is fixed at `p3.test`.
 - **Synapse over HTTPS** ([ADR 0010](docs/adr/0010-synapse-https-front.md)). `up synapse` also starts an nginx front (compose profile `tls`) on `127.0.0.1:8448`. It needs `openssl` on `PATH`. The harness makes a local CA once (`CN=qa-portfolio-harness local CA`, 10 years) and a leaf for `localhost`, `10.0.2.2` and `127.0.0.1` (1 year, made again when under 30 days remain), under `.harness/synapse/tls/`. `seed.json` gains an additive `tls` object: `caCertPath` (the public `ca.crt`; the app under test must trust it, which P3 does on the emulator), `publicHttpsUrl`, `httpsPort`, `wellKnownHttp` and `wellKnownHttps`. Keys (`ca.key`, `leaf.key`) stay in `.harness/` and are never printed or uploaded. `SYNAPSE_TLS=0` skips the front and the CA and leaves the old shape. The http port `8008` is unchanged either way.
+- **Vaultwarden** ([ADR 0011](docs/adr/0011-vaultwarden-product.md)), for the Bitwarden spike. The server serves https itself (`ROCKET_TLS`) with the same local CA and leaf as the Synapse front, so the emulator trusts one CA; `up vaultwarden` makes them (needs `openssl`) if `up synapse` has not. `seed.json` (version 1) holds `baseUrl`, `publicUrl`, `account` (`email`, `masterPassword`, `kdf` with `type` and `iterations`) and `tls` (`caCertPath`, `publicHttpsUrl`, `httpsPort`). The master password is the only credential; no key, hash or token is written. The account is registered through the public API with client-side crypto (PBKDF2-SHA256, 600000 iterations) and proven with the official `bw` CLI. Sign-up is limited to `@p3.test` addresses, not closed: Vaultwarden lets a non-empty `SIGNUPS_DOMAINS_WHITELIST` override `SIGNUPS_ALLOWED=false`. No mail, no admin page. `VAULTWARDEN_DOWN_VOLUMES=1` removes the volume, `secrets.json` and `seed.json`, but not the shared CA; `SYNAPSE_DOWN_VOLUMES=1` removes the CA, and the next `up vaultwarden` makes it again.
 - **Client well-known.** `GET /.well-known/matrix/client` returns `{"m.homeserver":{"base_url":"http://10.0.2.2:8008/"}}` on http (Synapse's own answer; it serves it because `public_baseurl` is set) and `{"m.homeserver":{"base_url":"https://10.0.2.2:8448"}}` on https (the front answers it, so each scheme names itself). Password login (`m.login.password`) is listed on both.
 - **Why `10.0.2.2`.** It is the Android emulator's alias for the host. Host-side calls use `127.0.0.1`; the apps are pointed at `10.0.2.2`, and each server is told that address as its public one (Synapse `public_baseurl`, OpenTodo `OPENTODO_BASE_URL`). `10.0.2.2` is not reachable from the runner itself.
-- **State and teardown.** State lives under `.harness/<product>/`. A plain `down` keeps the volume, `secrets.json` and `seed.json` (a second `up` is idempotent). `SYNAPSE_DOWN_VOLUMES=1` or `OPENTODO_DOWN_VOLUMES=1` (exactly `1`) removes the volume, `secrets.json` and `seed.json`.
-- **CI.** The advisory workflow `.github/workflows/p3-adapters.yml` starts both products, checks the seed files and the https front (well-known, login flows, certificate names), runs a second `up` (the CA fingerprint must not change), and confirms no `qa-harness-*` container is left.
+- **State and teardown.** State lives under `.harness/<product>/`. A plain `down` keeps the volume, `secrets.json` and `seed.json` (a second `up` is idempotent). `SYNAPSE_DOWN_VOLUMES=1`, `OPENTODO_DOWN_VOLUMES=1` or `VAULTWARDEN_DOWN_VOLUMES=1` (exactly `1`) removes the volume, `secrets.json` and `seed.json`.
+- **CI.** The advisory workflow `.github/workflows/p3-adapters.yml` starts all three products, checks the seed files and the https front (well-known, login flows, certificate names), proves the Vaultwarden account with the pinned `bw` CLI (run through `npx`, never a dependency), runs a second `up` (the CA fingerprint must not change), and confirms no `qa-harness-*` container is left.
 
 ## License
 
