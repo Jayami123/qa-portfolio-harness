@@ -4,10 +4,11 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { OPENTODO_IMAGE } from "./opentodo-env.js";
 import { SYNAPSE_IMAGE, SYNAPSE_TLS_FRONT_IMAGE } from "./synapse-env.js";
+import { VAULTWARDEN_IMAGE } from "./vaultwarden-env.js";
 
 // Runs from the repo root (npm test), so paths are relative to the working directory.
 const PINS = path.resolve("docs", "pins", "p3.md");
-const COMPOSE_FILES = ["docker/synapse.compose.yml", "docker/opentodo.compose.yml"];
+const COMPOSE_FILES = ["docker/synapse.compose.yml", "docker/opentodo.compose.yml", "docker/vaultwarden.compose.yml"];
 
 function read(file: string): string {
   return fs.readFileSync(path.resolve(file), "utf8");
@@ -26,7 +27,7 @@ describe("P3 pins (docs/pins/p3.md is the source of truth)", () => {
         assert.match(ref, /@sha256:[0-9a-f]{64}$/, `${file}: ${ref} is not pinned by digest`);
       }
     }
-    assert.ok(count >= 4, `expected at least 4 image references, found ${count}`);
+    assert.ok(count >= 5, `expected at least 5 image references, found ${count}`);
   });
 
   it("every digest in those files appears in docs/pins/p3.md", () => {
@@ -42,7 +43,7 @@ describe("P3 pins (docs/pins/p3.md is the source of truth)", () => {
 
   it("the TypeScript pin constants match the compose files", () => {
     const compose = COMPOSE_FILES.map((f) => read(f)).join("\n");
-    for (const pin of [SYNAPSE_IMAGE, SYNAPSE_TLS_FRONT_IMAGE, OPENTODO_IMAGE]) {
+    for (const pin of [SYNAPSE_IMAGE, SYNAPSE_TLS_FRONT_IMAGE, OPENTODO_IMAGE, VAULTWARDEN_IMAGE]) {
       assert.ok(compose.includes(pin), `pin constant ${pin} is not in the compose files`);
     }
   });
