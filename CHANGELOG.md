@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.6.17] - 2026-12-06
+
 Adds `vaultwarden` (a Bitwarden-compatible server) as a P3 product, for the Bitwarden Android spike. Additive and backwards compatible: a new product id, new environment variables and new files only. Synapse, OpenTodo and every other product behave exactly as in 0.6.16, and their `seed.json` contracts and compose files are unchanged. P3 repins after the release tag.
 
 - New id `vaultwarden` (`P3ProductId`, `P3_PRODUCT_IDS`, `scripts/lib.mjs`); `npm run up -- vaultwarden` and `npm run down -- vaultwarden`. Image `vaultwarden/server:1.37.5` pinned by index digest in `docs/pins/p3.md` (AGPL-3.0, `linux/amd64` listed).
