@@ -14,3 +14,16 @@ Branch `feat/2026-12-06-harness-vaultwarden`, base `origin/main` = tag `v0.6.16`
 ## Open decisions, defaults applied
 
 D1 `ROCKET_TLS` in the container (nginx front only if that fails). D2 share the Synapse CA via `ensureTls(.harness/synapse/tls)`. D3 host port 8449, loopback. D4 env names `VAULTWARDEN_BASE_URL`, `VAULTWARDEN_PUBLIC_URL`, `VAULTWARDEN_HTTPS_PORT`, `VAULTWARDEN_DOWN_VOLUMES`. D5 `SIGNUPS_ALLOWED=false` with `SIGNUPS_DOMAINS_WHITELIST=p3.test`. D6 one account `qa-vault@p3.test`, generated password. D7 PBKDF2-SHA256, iterations read from the pinned clients source. D8 current registration shape first. D9 named volume `vaultwarden_harness_data`. D10 info log, no admin page, no icon downloads, no push. D11 `scripts/live/vaultwarden-bw-proof.mjs` plus an advisory workflow step. D12 version 0.6.17.
+
+## E5 licence check (bw CLI)
+
+- `@bitwarden/cli@2026.11.1` tarball: no licence file (only `package.json`, `README.md`, `build/`); the `license` field says `SEE LICENSE IN LICENSE.txt`.
+- Tag matched with `git ls-remote --tags`: `cli-v2026.11.1`, `44e7e9727ca78de9ca3e9a7ecea1f187165c8ce1` (`apps/cli/package.json` at that tag reports version 2026.11.1).
+- `apps/cli/LICENSE.txt` at that tag: HTTP 404 (also no `apps/cli/LICENSE`, `LICENSE.md`). The owner's ruling says to stop in that case.
+- For the record only: the repository root `LICENSE.txt` at that tag says the default is GPL v3.0 and Bitwarden License code is only under `/bitwarden_license`. No decision is taken from it here.
+
+## Known issues, found not fixed
+
+- `docs: note the missing licence file in the bitwarden cli package` (the published tarball ships no `LICENSE.txt`).
+- `chore: generalise the synapse tls helper`.
+- `refactor: share the https get helper between adapters`.
