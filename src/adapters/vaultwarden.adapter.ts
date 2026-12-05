@@ -10,31 +10,65 @@ import { BaseAdapter } from "./base.js";
 import { p4WaitBudgetMs } from "./p4-wait.js";
 import { ensureTls } from "./synapse-tls.js";
 import {
+  DEFAULT_PBKDF2_ITERATIONS,
+  deriveMasterKey,
+  makeRegistrationKeys,
+  masterPasswordAuthenticationHash,
+  normaliseEmail,
+  PBKDF2_KDF_TYPE,
+} from "./vaultwarden-crypto.js";
+import {
   sharedTlsDir,
+  VAULTWARDEN_ACCOUNT_EMAIL,
   VAULTWARDEN_COMPOSE_PROJECT,
   VAULTWARDEN_CONTAINER,
+  VAULTWARDEN_DEVICE_ID,
   type VaultwardenSecrets,
   vaultwardenComposeEnv,
   vaultwardenComposeFiles,
   vaultwardenSecretsFromText,
 } from "./vaultwarden-env.js";
+import {
+  aliveRequest,
+  loginRequest,
+  parseLoginToken,
+  parseProfileEmail,
+  parseSeed,
+  parseVerificationToken,
+  profileRequest,
+  registerFinishRequest,
+  serializeSeed,
+  type VaultwardenRequest,
+  type VaultwardenSeedFile,
+  verificationRequest,
+} from "./vaultwarden-seed.js";
 
 const REQUEST_MS = 15_000;
 const HEALTH_POLL_MS = 2000;
 
-/** One GET over https, trusting only `ca` (never a skipped check). Rejects on a TLS or network error. */
-function httpsGet(url: string, ca: string): Promise<{ status: number; text: string }> {
+interface HttpsResult {
+  status: number;
+  text: string;
+}
+
+/** One request over https, trusting only `ca` (never a skipped check). Rejects on a TLS or network error. */
+function httpsSend(baseUrl: string, spec: VaultwardenRequest, ca: string): Promise<HttpsResult> {
   return new Promise((resolve, reject) => {
-    const request = https.get(url, { ca, timeout: REQUEST_MS }, (response) => {
-      let text = "";
-      response.setEncoding("utf8");
-      response.on("data", (chunk: string) => {
-        text += chunk;
-      });
-      response.on("end", () => resolve({ status: response.statusCode ?? 0, text }));
-    });
+    const request = https.request(
+      `${baseUrl}${spec.path}`,
+      { method: spec.method, ca, timeout: REQUEST_MS, headers: spec.headers },
+      (response) => {
+        let text = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => {
+          text += chunk;
+        });
+        response.on("end", () => resolve({ status: response.statusCode ?? 0, text }));
+      },
+    );
     request.on("timeout", () => request.destroy(new Error("request timed out")));
     request.on("error", reject);
+    request.end(spec.body);
   });
 }
 
@@ -112,7 +146,7 @@ export class VaultwardenAdapter extends BaseAdapter<VaultwardenConfig> {
     const url = `${this.cfg.baseUrl}/alive`;
     try {
       const ca = fs.readFileSync(path.join(sharedTlsDir(), "ca.crt"), "utf8");
-      const result = await httpsGet(url, ca);
+      const result = await httpsSend(this.cfg.baseUrl, aliveRequest(), ca);
       return { ok: result.status === 200, url, statusCode: result.status, checkedAt: new Date().toISOString() };
     } catch (error) {
       return { ok: false, url, error: error instanceof Error ? error.message : String(error), checkedAt: new Date().toISOString() };
@@ -137,11 +171,129 @@ export class VaultwardenAdapter extends BaseAdapter<VaultwardenConfig> {
     }
   }
 
-  async seed(): Promise<SeedResult> {
-    return { product: this.id, created: false, users: [], notes: "Skeleton: no account is created yet." };
+  private caText(): string {
+    return fs.readFileSync(path.join(sharedTlsDir(), "ca.crt"), "utf8");
   }
 
+  private send(spec: VaultwardenRequest): Promise<HttpsResult> {
+    return httpsSend(this.cfg.baseUrl, spec, this.caText());
+  }
+
+  private readSeedIfAny(): VaultwardenSeedFile | undefined {
+    const file = this.seedFile();
+    if (!fs.existsSync(file)) {
+      return undefined;
+    }
+    try {
+      return parseSeed(fs.readFileSync(file, "utf8"));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The password grant. Returns the access token, or undefined when the server refuses the credentials (HTTP 400). */
+  private async login(email: string, password: string, iterations: number): Promise<string | undefined> {
+    const hash = masterPasswordAuthenticationHash(deriveMasterKey(password, email, iterations), password);
+    const result = await this.send(loginRequest(normaliseEmail(email), hash, VAULTWARDEN_DEVICE_ID));
+    if (result.status === 200) {
+      return parseLoginToken(result.text);
+    }
+    if (result.status === 400) {
+      return undefined;
+    }
+    throw new Error(`Vaultwarden login returned HTTP ${result.status} (${this.cfg.baseUrl})`);
+  }
+
+  /** The account is created through the public registration API; the client crypto is vaultwarden-crypto.ts. */
+  private async register(email: string, password: string): Promise<void> {
+    const normal = normaliseEmail(email);
+    const verification = await this.send(verificationRequest(email));
+    if (verification.status !== 200) {
+      throw new Error(`Vaultwarden send-verification-email returned HTTP ${verification.status} (${this.cfg.baseUrl})`);
+    }
+    const token = parseVerificationToken(verification.text);
+    const keys = makeRegistrationKeys(password, email, DEFAULT_PBKDF2_ITERATIONS);
+    const finish = await this.send(registerFinishRequest(email, token, normal, DEFAULT_PBKDF2_ITERATIONS, keys));
+    if (finish.status !== 200) {
+      throw new Error(`Vaultwarden register/finish returned HTTP ${finish.status} (${this.cfg.baseUrl})`);
+    }
+  }
+
+  /**
+   * One account. If the stored password already logs in, nothing is registered (a second up changes nothing). Otherwise the
+   * account is registered, and a login with the same password proves the keys. Idempotent.
+   */
+  async seed(): Promise<SeedResult> {
+    const secrets = this.secrets ?? this.secretsFromDisk();
+    const email = VAULTWARDEN_ACCOUNT_EMAIL;
+    let created = false;
+    let token = await this.login(email, secrets.masterPassword, DEFAULT_PBKDF2_ITERATIONS);
+    if (token === undefined) {
+      try {
+        await this.register(email, secrets.masterPassword);
+      } catch (error) {
+        throw new Error(
+          `${error instanceof Error ? error.message : "registration failed"}; if the account exists with another password, ` +
+            "run VAULTWARDEN_DOWN_VOLUMES=1 node scripts/down.mjs vaultwarden",
+        );
+      }
+      created = true;
+      token = await this.login(email, secrets.masterPassword, DEFAULT_PBKDF2_ITERATIONS);
+      if (token === undefined) {
+        throw new Error(`Vaultwarden registered ${email} but the password login was refused (${this.cfg.baseUrl})`);
+      }
+    }
+    const seed: VaultwardenSeedFile = {
+      version: 1,
+      product: "vaultwarden",
+      baseUrl: this.cfg.baseUrl,
+      publicUrl: this.cfg.publicUrl,
+      account: {
+        email,
+        masterPassword: secrets.masterPassword,
+        kdf: { type: PBKDF2_KDF_TYPE, iterations: DEFAULT_PBKDF2_ITERATIONS },
+      },
+      tls: {
+        caCertPath: path.resolve(sharedTlsDir(), "ca.crt"),
+        publicHttpsUrl: this.cfg.publicUrl,
+        httpsPort: this.cfg.httpsPort,
+      },
+    };
+    this.writePrivate(this.seedFile(), serializeSeed(seed));
+    return {
+      product: this.id,
+      created,
+      users: [{ email, role: "user", notes: "master password in seed.json; no vault items" }],
+      notes: "Registered through the public registration API. Values are in .harness/vaultwarden/seed.json (not printed).",
+    };
+  }
+
+  /** A real password login on /identity/connect/token with the stored password. The token is not printed. */
   async authenticate(): Promise<AuthSession> {
-    throw new Error("Vaultwarden authenticate is not implemented yet");
+    const seed = this.readSeedIfAny();
+    if (!seed) {
+      throw new Error("Vaultwarden seed file is missing or unreadable; run `node scripts/up.mjs vaultwarden`");
+    }
+    const token = await this.login(seed.account.email, seed.account.masterPassword, seed.account.kdf.iterations);
+    if (token === undefined) {
+      throw new Error(`Vaultwarden refused the seeded login (${this.cfg.baseUrl})`);
+    }
+    return {
+      product: this.id,
+      baseUrl: this.cfg.baseUrl,
+      authorizationHeader: `Bearer ${token}`,
+      raw: { source: "password-login" },
+    };
+  }
+
+  async proveAuth(session: AuthSession): Promise<void> {
+    const result = await this.send(profileRequest(session.authorizationHeader.replace(/^Bearer /, "")));
+    if (result.status !== 200) {
+      throw new Error(`Vaultwarden proveAuth GET /api/accounts/profile returned HTTP ${result.status}`);
+    }
+    if (normaliseEmail(parseProfileEmail(result.text)) !== VAULTWARDEN_ACCOUNT_EMAIL) {
+      throw new Error("Vaultwarden proveAuth: the profile is not the seeded account");
+    }
+    console.log("Vaultwarden auth probe: /api/accounts/profile names the seeded account (HTTP 200)");
   }
 }

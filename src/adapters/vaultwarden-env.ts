@@ -14,6 +14,8 @@ export const VAULTWARDEN_VOLUME = "vaultwarden_harness_data";
 /** One seeded account. The domain is the sign-up whitelist (SIGNUPS_DOMAINS_WHITELIST in the compose file). */
 export const VAULTWARDEN_ACCOUNT_EMAIL = "qa-vault@p3.test";
 export const VAULTWARDEN_SIGNUP_DOMAIN = "p3.test";
+/** The one device the harness logs in from (the password grant needs a device identifier). A constant, not a secret. */
+export const VAULTWARDEN_DEVICE_ID = "7f3c1a52-4b0e-4d6a-9a53-2f0b6f1d8c11";
 
 export interface VaultwardenSecrets {
   /** The master password of the seeded account. 32 base64url characters. */
