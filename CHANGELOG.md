@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Documenso: the Inbucket image is pinned as `inbucket/inbucket:3.2.0@sha256:48063d73be66889d95c43a6ee18ed5db08e3ad01196d8f7aa1e7f1e6e4625d93` (tag and index digest) in `docker/documenso.compose.yml`. It was untagged; 3.2.0 is what `latest` resolves to today, so the running version does not change.
+
 ## [0.6.17] - 2026-12-06
 
 Adds `vaultwarden` (a Bitwarden-compatible server) as a P3 product, for the Bitwarden Android spike. Additive and backwards compatible: a new product id, new environment variables and new files only. Synapse, OpenTodo and every other product behave exactly as in 0.6.16, and their `seed.json` contracts and compose files are unchanged. P3 repins after the release tag.
