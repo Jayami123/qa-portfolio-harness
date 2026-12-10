@@ -118,12 +118,12 @@ describe("parseWindowsCommandLine (CommandLineToArgvW rules)", () => {
 });
 
 describe("classifyHarnessLauncher", () => {
-  const root = "D:\\Jayami\\Portfolio\\products\\medusa-dtc-starter";
+  const root = "D:\\qa-user\\Portfolio\\products\\medusa-dtc-starter";
   const backendSpawn = parseWindowsCommandLine(
-    "C:\\nvm4w\\nodejs\\node.exe D:\\Jayami\\Portfolio\\products\\medusa-dtc-starter\\apps\\backend\\node_modules\\@medusajs\\cli\\cli.js start",
+    "C:\\nvm4w\\nodejs\\node.exe D:\\qa-user\\Portfolio\\products\\medusa-dtc-starter\\apps\\backend\\node_modules\\@medusajs\\cli\\cli.js start",
   );
   const storefrontSpawn = parseWindowsCommandLine(
-    "C:\\nvm4w\\nodejs\\node.exe D:\\Jayami\\Portfolio\\products\\medusa-dtc-starter\\apps\\storefront\\node_modules\\next\\dist\\bin\\next start -p 8000",
+    "C:\\nvm4w\\nodejs\\node.exe D:\\qa-user\\Portfolio\\products\\medusa-dtc-starter\\apps\\storefront\\node_modules\\next\\dist\\bin\\next start -p 8000",
   );
 
   it("matches the backend spawn line", () => {
@@ -136,14 +136,14 @@ describe("classifyHarnessLauncher", () => {
 
   it("matches a spawn line whose exe and script are quoted", () => {
     const argv = parseWindowsCommandLine(
-      '"C:\\Program Files\\nodejs\\node.exe" "D:\\Jayami\\Portfolio\\products\\medusa-dtc-starter\\apps\\storefront\\node_modules\\next\\dist\\bin\\next" start -p 8000',
+      '"C:\\Program Files\\nodejs\\node.exe" "D:\\qa-user\\Portfolio\\products\\medusa-dtc-starter\\apps\\storefront\\node_modules\\next\\dist\\bin\\next" start -p 8000',
     );
     assert.equal(classifyHarnessLauncher(argv, root), "storefront");
   });
 
   it("matches the pnpm store layout of the medusa CLI", () => {
     const argv = parseWindowsCommandLine(
-      "node D:\\Jayami\\Portfolio\\products\\medusa-dtc-starter\\node_modules\\.pnpm\\@medusajs+cli@2.21.2\\node_modules\\@medusajs\\cli\\cli.js start",
+      "node D:\\qa-user\\Portfolio\\products\\medusa-dtc-starter\\node_modules\\.pnpm\\@medusajs+cli@2.21.2\\node_modules\\@medusajs\\cli\\cli.js start",
     );
     assert.equal(classifyHarnessLauncher(argv, root), "backend");
   });
@@ -151,7 +151,7 @@ describe("classifyHarnessLauncher", () => {
   it("matches a script under apps/backend/.medusa/server", () => {
     const argv = [
       "node",
-      "D:/Jayami/Portfolio/products/medusa-dtc-starter/apps/backend/.medusa/server/index.js",
+      "D:/qa-user/Portfolio/products/medusa-dtc-starter/apps/backend/.medusa/server/index.js",
     ];
     assert.equal(classifyHarnessLauncher(argv, root), "backend");
   });
@@ -159,13 +159,13 @@ describe("classifyHarnessLauncher", () => {
   it("matches across slash styles and case", () => {
     const argv = [
       "/usr/bin/node",
-      "D:/JAYAMI/portfolio/PRODUCTS/Medusa-DTC-Starter/apps/storefront/node_modules/next/dist/bin/next",
+      "D:/QA-USER/portfolio/PRODUCTS/Medusa-DTC-Starter/apps/storefront/node_modules/next/dist/bin/next",
       "start",
     ];
     assert.equal(
       classifyHarnessLauncher(
         argv,
-        "d:\\jayami\\portfolio\\products\\medusa-dtc-starter",
+        "d:\\qa-user\\portfolio\\products\\medusa-dtc-starter",
       ),
       "storefront",
     );
@@ -173,7 +173,7 @@ describe("classifyHarnessLauncher", () => {
 
   it("does not match when the product path is only in a later argument", () => {
     const argv = parseWindowsCommandLine(
-      "node D:\\other\\server.js --config D:\\Jayami\\Portfolio\\products\\medusa-dtc-starter\\x",
+      "node D:\\other\\server.js --config D:\\qa-user\\Portfolio\\products\\medusa-dtc-starter\\x",
     );
     assert.equal(classifyHarnessLauncher(argv, root), undefined);
   });
@@ -182,7 +182,7 @@ describe("classifyHarnessLauncher", () => {
     const argv = [
       "node",
       "D:/other/wrapper.js",
-      "D:/Jayami/Portfolio/products/medusa-dtc-starter/apps/storefront/node_modules/next/dist/bin/next",
+      "D:/qa-user/Portfolio/products/medusa-dtc-starter/apps/storefront/node_modules/next/dist/bin/next",
       "start",
     ];
     assert.equal(classifyHarnessLauncher(argv, root), undefined);
@@ -192,7 +192,7 @@ describe("classifyHarnessLauncher", () => {
     const argv = [
       "node",
       "--require",
-      "D:/Jayami/Portfolio/products/medusa-dtc-starter/apps/storefront/node_modules/next/dist/bin/next",
+      "D:/qa-user/Portfolio/products/medusa-dtc-starter/apps/storefront/node_modules/next/dist/bin/next",
       "unrelated.js",
       "start",
     ];
@@ -201,7 +201,7 @@ describe("classifyHarnessLauncher", () => {
 
   it("does not match the same CLI without start (build, dev)", () => {
     const argv = parseWindowsCommandLine(
-      "node D:\\Jayami\\Portfolio\\products\\medusa-dtc-starter\\apps\\storefront\\node_modules\\next\\dist\\bin\\next build",
+      "node D:\\qa-user\\Portfolio\\products\\medusa-dtc-starter\\apps\\storefront\\node_modules\\next\\dist\\bin\\next build",
     );
     assert.equal(classifyHarnessLauncher(argv, root), undefined);
   });
@@ -209,7 +209,7 @@ describe("classifyHarnessLauncher", () => {
   it("does not match a sibling folder that only shares the prefix", () => {
     const argv = [
       "node",
-      "D:/Jayami/Portfolio/products/medusa-dtc-starter-old/apps/storefront/node_modules/next/dist/bin/next",
+      "D:/qa-user/Portfolio/products/medusa-dtc-starter-old/apps/storefront/node_modules/next/dist/bin/next",
       "start",
     ];
     assert.equal(classifyHarnessLauncher(argv, root), undefined);
@@ -220,7 +220,7 @@ describe("classifyHarnessLauncher", () => {
       classifyHarnessLauncher(
         [
           "pnpm",
-          "D:/Jayami/Portfolio/products/medusa-dtc-starter/apps/storefront/node_modules/next/dist/bin/next",
+          "D:/qa-user/Portfolio/products/medusa-dtc-starter/apps/storefront/node_modules/next/dist/bin/next",
           "start",
         ],
         root,
