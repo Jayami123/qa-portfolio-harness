@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Twenty: the Mailpit host ports 8025 and 1025 bind 127.0.0.1 only (`docker/twenty.compose.yml`), like the Cal and Documenso mail catchers. Port numbers are unchanged.
+
 ## [0.6.17] - 2026-12-06
 
 Adds `vaultwarden` (a Bitwarden-compatible server) as a P3 product, for the Bitwarden Android spike. Additive and backwards compatible: a new product id, new environment variables and new files only. Synapse, OpenTodo and every other product behave exactly as in 0.6.16, and their `seed.json` contracts and compose files are unchanged. P3 repins after the release tag.
