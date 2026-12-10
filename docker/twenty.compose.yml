@@ -1,14 +1,15 @@
 # Overlay for twenty-CRM/packages/twenty-docker/docker-compose.yml (tracked file only).
 # Remap app 3000 → 3002 and publish Postgres on 5434 so Cal can keep 3000.
 # Image tag is passed as TAG (default v2.44.0 on Docker Hub).
+# Mailpit host ports 8025 (UI and REST API) and 1025 (SMTP) bind 127.0.0.1 only.
 name: qa-harness-twenty
 
 services:
   mailpit:
     image: axllent/mailpit:v1.22.3
     ports:
-      - "8025:8025"
-      - "1025:1025"
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
     restart: unless-stopped
 
   server:
