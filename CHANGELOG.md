@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.6.18] - 2026-12-10
+
 - Twenty: the Mailpit host ports 8025 and 1025 bind 127.0.0.1 only (`docker/twenty.compose.yml`), like the Cal and Documenso mail catchers. Port numbers are unchanged.
 - Documenso: the Inbucket image is pinned as `inbucket/inbucket:3.2.0@sha256:48063d73be66889d95c43a6ee18ed5db08e3ad01196d8f7aa1e7f1e6e4625d93` (tag and index digest) in `docker/documenso.compose.yml`. It was untagged; 3.2.0 is what `latest` resolves to today, so the running version does not change.
 
