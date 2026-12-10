@@ -46,14 +46,17 @@ const defaultSpawnTargetDeps = (): SpawnTargetDeps => ({
   readFileSync: (file) => fs.readFileSync(file, "utf8"),
 });
 
-// The JS entry a Windows shim runs: cmd-shim writes "%dp0%\...\x.js" (or %~dp0\), Node's own npm.cmd sets NPM_CLI_JS=%~dp0\...\npm-cli.js.
-const SHIM_JS_ENTRY = /%~?dp0%?\\([^"%\r\n]+?\.(?:cjs|mjs|js))"/i;
+// Node's own npm.cmd names its entry in NPM_CLI_JS (it also sets NPM_PREFIX_JS first, which is not the entry).
+const NPM_CLI_JS_ENTRY = /SET "NPM_CLI_JS=%~dp0\\([^"%\r\n]+?\.(?:cjs|mjs|js))"/i;
+// cmd-shim (npm -g, corepack) and Yarn's own yarn.cmd end with the line that runs the entry: "%dp0%\...\x.js" %* (or %~dp0\).
+const SHIM_EXEC_ENTRY = /"%~?dp0%?\\([^"%\r\n]+?\.(?:cjs|mjs|js))"\s+%\*/i;
 
 /**
  * Node DEP0190: never pass an argument array together with shell:true. On Windows a `.cmd`/`.bat` shim cannot run
  * without a shell, so run the node script the shim would run, with the same node the shim would pick (node.exe next to
  * the shim, else `node` from PATH). Any other command (docker, git, openssl, node.exe) runs directly: libuv finds `.exe`
  * on PATH. When a shim cannot be read, keep the old shell form so the command still runs.
+ * For Node's npm.cmd the bundled npm-cli.js is used; an npm installed globally over it (NPM_PREFIX_NPM_CLI_JS) is not followed.
  */
 export function resolveSpawnTarget(
   command: string,
@@ -80,7 +83,7 @@ export function resolveSpawnTarget(
   } catch {
     return { command, args, shell: true };
   }
-  const match = SHIM_JS_ENTRY.exec(text);
+  const match = NPM_CLI_JS_ENTRY.exec(text) ?? SHIM_EXEC_ENTRY.exec(text);
   if (match?.[1] === undefined) {
     return { command, args, shell: true };
   }

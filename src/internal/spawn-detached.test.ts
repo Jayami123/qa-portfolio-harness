@@ -21,9 +21,20 @@ function winDeps(files: Map<string, string>, pathEnv = PATH_ENV): SpawnTargetDep
 
 // Node's own npm.cmd: the JS entry is set through NPM_CLI_JS.
 const NPM_CMD_TEXT = [
-  "@ECHO off",
   'SET "NODE_EXE=%~dp0\\node.exe"',
+  'IF NOT EXIST "%NODE_EXE%" (',
+  '  SET "NODE_EXE=node"',
+  ")",
+  "",
+  'SET "NPM_PREFIX_JS=%~dp0\\node_modules\\npm\\bin\\npm-prefix.js"',
   'SET "NPM_CLI_JS=%~dp0\\node_modules\\npm\\bin\\npm-cli.js"',
+  'FOR /F "delims=" %%F IN (\'CALL "%NODE_EXE%" "%NPM_PREFIX_JS%"\') DO (',
+  '  SET "NPM_PREFIX_NPM_CLI_JS=%%F\\node_modules\\npm\\bin\\npm-cli.js"',
+  ")",
+  'IF EXIST "%NPM_PREFIX_NPM_CLI_JS%" (',
+  '  SET "NPM_CLI_JS=%NPM_PREFIX_NPM_CLI_JS%"',
+  ")",
+  "",
   '"%NODE_EXE%" "%NPM_CLI_JS%" %*',
 ].join("\r\n");
 
@@ -150,6 +161,55 @@ describe("resolveSpawnTarget", () => {
     assert.deepEqual(resolveSpawnTarget("PNPM.CMD", ["--version"], winDeps(files)), {
       command: "node",
       args: [pnpmEntry, "--version"],
+      shell: false,
+    });
+  });
+
+  it("does not take npm-prefix.js from Node's npm.cmd", () => {
+    const prefixEntry = "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-prefix.js";
+    const files = new Map<string, string>([
+      ["C:\\Program Files\\nodejs\\npm.cmd", NPM_CMD_TEXT],
+      [prefixEntry, "// npm-prefix"],
+      [NPM_ENTRY, "// npm"],
+      [NODE_EXE, "binary"],
+    ]);
+    const target = resolveSpawnTarget("npm.cmd", ["run", "start"], winDeps(files));
+    assert.deepEqual(target, {
+      command: NODE_EXE,
+      args: [NPM_ENTRY, "run", "start"],
+      shell: false,
+    });
+  });
+
+  it("reads the entry from an older cmd-shim that uses %~dp0", () => {
+    const shimText =
+      '@IF EXIST "%~dp0\\node.exe" (\r\n' +
+      '  "%~dp0\\node.exe"  "%~dp0\\node_modules\\pnpm\\bin\\pnpm.cjs" %*\r\n' +
+      ") ELSE (\r\n" +
+      '  node  "%~dp0\\node_modules\\pnpm\\bin\\pnpm.cjs" %*\r\n' +
+      ")\r\n";
+    const pnpmEntry = "C:\\Tools\\node_modules\\pnpm\\bin\\pnpm.cjs";
+    const files = new Map<string, string>([
+      ["C:\\Tools\\pnpm.cmd", shimText],
+      [pnpmEntry, "// pnpm"],
+    ]);
+    assert.deepEqual(resolveSpawnTarget("C:\\Tools\\pnpm.cmd", ["--version"], winDeps(files)), {
+      command: "node",
+      args: [pnpmEntry, "--version"],
+      shell: false,
+    });
+  });
+
+  it("reads Yarn's own yarn.cmd", () => {
+    const yarnCmd = "C:\\Yarn\\bin\\yarn.cmd";
+    const yarnEntry = "C:\\Yarn\\bin\\yarn.js";
+    const files = new Map<string, string>([
+      [yarnCmd, '@echo off\r\nnode "%~dp0\\yarn.js" %*\r\n'],
+      [yarnEntry, "// yarn"],
+    ]);
+    assert.deepEqual(resolveSpawnTarget(yarnCmd, ["install"], winDeps(files)), {
+      command: "node",
+      args: [yarnEntry, "install"],
       shell: false,
     });
   });
