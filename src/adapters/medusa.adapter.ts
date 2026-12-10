@@ -11,7 +11,7 @@ import {
   harnessComposeFile,
 } from "../internal/compose.js";
 import { run } from "../internal/run.js";
-import { isPidRunning, resolvePnpm, spawnLogged } from "../internal/spawn-detached.js";
+import { isPidRunning, resolvePnpm, resolveSpawnTarget, spawnLogged } from "../internal/spawn-detached.js";
 import { HARNESS_DOCKER_DIR, HARNESS_ROOT } from "../paths.js";
 import type { AuthSession, HealthStatus, SeedResult } from "../types.js";
 import { pollHealth } from "../wait/health.js";
@@ -226,10 +226,11 @@ export class MedusaAdapter extends BaseAdapter<MedusaConfig> {
 
   private pnpmVersion(): string {
     try {
-      return execFileSync(resolvePnpm(), ["--version"], {
+      const target = resolveSpawnTarget(resolvePnpm(), ["--version"]);
+      return execFileSync(target.command, target.args, {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
-        shell: platform() === "win32",
+        shell: target.shell,
       }).trim();
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);

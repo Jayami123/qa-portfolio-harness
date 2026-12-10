@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Windows: the process helpers (`run`, `runCapture`, `spawnLogged`, Medusa's `pnpm --version`) no longer pass an argument array with `shell: true` (Node 24 DEP0190). A `.cmd` shim (npm, pnpm, yarn) runs as node plus the script the shim names, and docker, git and openssl run directly. Arguments are no longer joined into a shell line. When a shim cannot be read, the old shell form is kept.
+
 ## [0.6.18] - 2026-12-10
 
 - Twenty: the Mailpit host ports 8025 and 1025 bind 127.0.0.1 only (`docker/twenty.compose.yml`), like the Cal and Documenso mail catchers. Port numbers are unchanged.

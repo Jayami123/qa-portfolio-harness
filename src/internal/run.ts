@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { platform } from "node:os";
+import { resolveSpawnTarget } from "./spawn-detached.js";
 
 export interface RunOptions {
   cwd: string;
@@ -41,7 +41,7 @@ export function redactSecrets(
 
 /**
  * Run a command, inherit stdio, reject on non-zero exit.
- * Uses a shell on Windows so `.cmd` shims (yarn, npm, docker) resolve.
+ * On Windows a `.cmd` shim (npm, pnpm, yarn) runs as node + its JS entry, and other commands run directly: no shell (DEP0190).
  */
 export function run(
   command: string,
@@ -49,11 +49,12 @@ export function run(
   options: RunOptions,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
+    const target = resolveSpawnTarget(command, args);
+    const child = spawn(target.command, target.args, {
       cwd: options.cwd,
       env: { ...process.env, ...options.env },
       stdio: "inherit",
-      shell: platform() === "win32",
+      shell: target.shell,
     });
 
     const timeout = options.timeoutMs
@@ -97,11 +98,12 @@ export function runCapture(
   const redactLine = options.redactLine;
   const commandLine = redactSecrets(`${command} ${args.join(" ")}`, redact);
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
+    const target = resolveSpawnTarget(command, args);
+    const child = spawn(target.command, target.args, {
       cwd: options.cwd,
       env: { ...process.env, ...options.env },
       stdio: ["ignore", "pipe", "pipe"],
-      shell: platform() === "win32",
+      shell: target.shell,
     });
     let stdout = "";
     let stderr = "";

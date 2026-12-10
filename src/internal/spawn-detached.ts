@@ -14,7 +14,7 @@ export function resolveYarn(): string {
   return "yarn.cmd";
 }
 
-/** npm on Windows is a `.cmd` shim; the shell resolves it from PATH (same Node the shell uses). */
+/** npm on Windows is a `.cmd` shim; resolveSpawnTarget runs its JS entry with node (no shell). */
 export function resolveNpm(): string {
   return platform() === "win32" ? "npm.cmd" : "npm";
 }
@@ -22,6 +22,76 @@ export function resolveNpm(): string {
 /** pnpm on Windows is a `.cmd` shim. The DTC starter pins pnpm via packageManager. */
 export function resolvePnpm(): string {
   return platform() === "win32" ? "pnpm.cmd" : "pnpm";
+}
+
+/** What to spawn: the command, its arguments, and whether a shell is still needed. */
+export interface SpawnTarget {
+  command: string;
+  args: string[];
+  shell: boolean;
+}
+
+/** Injected for tests; defaults read the real machine. */
+export interface SpawnTargetDeps {
+  platform: NodeJS.Platform;
+  pathEnv: string;
+  existsSync: (file: string) => boolean;
+  readFileSync: (file: string) => string;
+}
+
+const defaultSpawnTargetDeps = (): SpawnTargetDeps => ({
+  platform: platform(),
+  pathEnv: process.env.PATH ?? process.env.Path ?? "",
+  existsSync: (file) => fs.existsSync(file),
+  readFileSync: (file) => fs.readFileSync(file, "utf8"),
+});
+
+// The JS entry a Windows shim runs: cmd-shim writes "%dp0%\...\x.js" (or %~dp0\), Node's own npm.cmd sets NPM_CLI_JS=%~dp0\...\npm-cli.js.
+const SHIM_JS_ENTRY = /%~?dp0%?\\([^"%\r\n]+?\.(?:cjs|mjs|js))"/i;
+
+/**
+ * Node DEP0190: never pass an argument array together with shell:true. On Windows a `.cmd`/`.bat` shim cannot run
+ * without a shell, so run the node script the shim would run, with the same node the shim would pick (node.exe next to
+ * the shim, else `node` from PATH). Any other command (docker, git, openssl, node.exe) runs directly: libuv finds `.exe`
+ * on PATH. When a shim cannot be read, keep the old shell form so the command still runs.
+ */
+export function resolveSpawnTarget(
+  command: string,
+  args: string[],
+  deps: SpawnTargetDeps = defaultSpawnTargetDeps(),
+): SpawnTarget {
+  if (deps.platform !== "win32" || !/\.(cmd|bat)$/i.test(command)) {
+    return { command, args, shell: false };
+  }
+  const win = path.win32;
+  const shim = win.isAbsolute(command)
+    ? (deps.existsSync(command) ? command : undefined)
+    : deps.pathEnv
+        .split(";")
+        .filter((dir) => dir.length > 0)
+        .map((dir) => win.join(dir, command))
+        .find((file) => deps.existsSync(file));
+  if (shim === undefined) {
+    return { command, args, shell: true };
+  }
+  let text: string;
+  try {
+    text = deps.readFileSync(shim);
+  } catch {
+    return { command, args, shell: true };
+  }
+  const match = SHIM_JS_ENTRY.exec(text);
+  if (match?.[1] === undefined) {
+    return { command, args, shell: true };
+  }
+  const dir = win.dirname(shim);
+  const entry = win.join(dir, match[1]);
+  if (!deps.existsSync(entry)) {
+    return { command, args, shell: true };
+  }
+  const localNode = win.join(dir, "node.exe");
+  const node = deps.existsSync(localNode) ? localNode : "node";
+  return { command: node, args: [entry, ...args], shell: false };
 }
 
 /** Keep the returned process referenced so Windows does not GC/kill it mid-smoke. */
@@ -38,13 +108,14 @@ export function spawnLogged(
   const out = fs.openSync(options.logFile, "a");
   const err = fs.openSync(options.logFile, "a");
   const detached = options.detached === true;
-  // Default shell on Windows so `.cmd` shims resolve. Pass shell:false for node.exe:
-  // a cmd wrapper is the pid we record, and taskkill /T does not stop the node child that keeps the port.
-  const shell = options.shell ?? platform() === "win32";
-  return spawn(command, args, {
+  // shell:true is honoured as asked. Otherwise a Windows `.cmd` shim runs as node + its JS entry (no shell, DEP0190), so
+  // the recorded pid is a node process, an ancestor of the listener; node.exe callers pass shell:false and are unchanged.
+  const target =
+    options.shell === true ? { command, args, shell: true } : resolveSpawnTarget(command, args);
+  return spawn(target.command, target.args, {
     cwd: options.cwd,
     env: { ...process.env, ...options.env },
-    shell,
+    shell: target.shell,
     stdio: ["ignore", out, err],
     windowsHide: true,
     ...(detached ? { detached: true } : {}),
