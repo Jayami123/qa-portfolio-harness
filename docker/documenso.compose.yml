@@ -26,7 +26,8 @@ services:
       retries: 5
 
   inbucket:
-    image: inbucket/inbucket
+    # Pinned by tag and index digest: 3.2.0 is the version the untagged image resolved to on 2026-12-10.
+    image: inbucket/inbucket:3.2.0@sha256:48063d73be66889d95c43a6ee18ed5db08e3ad01196d8f7aa1e7f1e6e4625d93
     ports:
       - "127.0.0.1:2525:2500"
       - "127.0.0.1:9003:9000"
